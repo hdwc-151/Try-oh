@@ -3,7 +3,7 @@ services:
   tryoh:
     build: .
     ports:
-      - "127.0.0.1:8787:8787"
+      - "127.0.0.1:${FITSY_PORT:-8787}:8787"
     environment:
       ALLOW_LOCAL_BACKENDS: "true"
       PERSISTENCE_BACKEND: sqlite
@@ -12,7 +12,7 @@ services:
       IMAGE_PROVIDER: mock
       MOCK_DELAY_MS: "500"
       DATA_DIR: /app/data
-      APP_BASE_URL: http://127.0.0.1:8787
+      APP_BASE_URL: "http://127.0.0.1:${FITSY_PORT:-8787}"
       COOKIE_SECURE: "false"
     volumes:
       - prototype-data:/app/data
