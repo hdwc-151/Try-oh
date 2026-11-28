@@ -87,3 +87,10 @@ __pycache__/
 .venv/
 local.properties
 Claude outputs/
+
+# Research datasets, generated experiments and local Supabase state
+datasets/
+ml/outputs/
+.ipynb_checkpoints/
+supabase/.temp/
+supabase/.branches/

@@ -4,6 +4,17 @@
 
 Try-oh cho phép tải ảnh người và quần áo, tạo ảnh thử góc trước và sau, lưu outfit, chia sẻ và bình chọn. Web React và ứng dụng Android/iOS dùng chung API.
 
+## Phát triển Try-oh cùng Fitsy
+
+Repo cá nhân dùng Node.js 24. Bản sản phẩm tại `F:\Fitsy` ở mốc `0bd127e` là nguồn đối chiếu cho các đợt tích hợp. Khi chuyển một tính năng, kiểm tra cả API, app và lịch sử migration của Try-oh. Hai repo dùng các số 011–016 cho những thay đổi khác nhau.
+
+| Công việc | Tài liệu |
+|---|---|
+| Chuẩn bị thay đổi và kiểm thử | [Hướng dẫn đóng góp](CONTRIBUTING.md) |
+| Ghi phiên bản bộ ảnh và trọng số | [Sổ dữ liệu thực nghiệm](docs/research/DATASET_VERSION.md) |
+| Đối chiếu mã kế thừa | [Nguồn gốc dự án](UPSTREAM.md) |
+| Kiểm tra schema trước khi phát hành | [Database](docs/DATABASE.md) |
+
 ## Cần cài gì để chạy demo?
 
 Bản demo web có nút **Vào demo** để tạo phiên riêng trong trình duyệt. Dùng ảnh mẫu. Xem [cấu hình bản demo web](docs/PUBLISHING.md#bản-demo-web).
