@@ -160,3 +160,9 @@ Triển khai một dịch vụ Render riêng từ cùng nhánh `main`. Bản dem
 | `IMAGE_PROVIDER` | `mock` |
 
 Đặt `COOKIE_SECURE=true`, `TRUST_PROXY_HOPS=1` và `APP_BASE_URL` bằng URL HTTPS của bản demo. Dùng cùng lệnh build và start trong `render.yaml`. Giữ khóa dịch vụ AI và thanh toán trong môi trường của bản chính. Khi gửi link demo, đề nghị người thử dùng ảnh mẫu và thông tin thử nghiệm.
+
+## Chạy demo Docker từ mã nguồn trên Windows
+
+Mở Docker Desktop ở chế độ Linux containers. Từ thư mục repo, chạy `Chay-Try-oh.cmd check` để kiểm tra cấu hình Compose. Chạy `Chay-Try-oh.cmd` để dựng web/API và mở trình duyệt khi container sẵn sàng. Lần dựng đầu cần mạng để tải image nền và dependency. Bản demo dùng SQLite, ảnh và tài khoản cục bộ cùng AI mock.
+
+Cổng mặc định là 8787. Nếu cổng đang bận, trong PowerShell đặt `$env:FITSY_PORT = '8890'` rồi chạy lại. `Chay-Try-oh.cmd stop` dừng dịch vụ và giữ volume dữ liệu hiện có.
