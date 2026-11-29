@@ -2,17 +2,22 @@ import { useId, useState } from 'react'
 import { evaluateOutfit } from '../../plugins/outfit-rule-engine/engine'
 import { STARTER_CLOSET_ITEMS } from './starterClosetData'
 
-const slots = [
+import { nextStarterOutfit } from '../../plugins/outfit-rule-engine/nextStarterOutfit'
+import type { GarmentCategory } from '../../plugins/outfit-rule-engine/types'
+
+const slots = ([
   { category: 'top', label: 'Áo', required: true },
   { category: 'bottom', label: 'Quần hoặc váy', required: true },
   { category: 'outerwear', label: 'Áo khoác', required: false },
   { category: 'shoes', label: 'Giày', required: false },
   { category: 'accessory', label: 'Phụ kiện', required: false },
-].map(slot => ({ ...slot, items: STARTER_CLOSET_ITEMS.filter(item => item.category === slot.category) }))
+] as const).map(slot => ({ ...slot, items: STARTER_CLOSET_ITEMS.filter(item => item.category === slot.category) }))
 
 export function StarterOutfitPreview() {
   const id = useId()
   const [selection, setSelection] = useState(() => slots.map(slot => slot.required ? slot.items[0].id : ''))
+  const [locked, setLocked] = useState<Set<GarmentCategory>>(new Set())
+  const [notice, setNotice] = useState('')
   const outfit = STARTER_CLOSET_ITEMS.filter(item => selection.includes(item.id))
   const result = evaluateOutfit(outfit)
   return (
@@ -20,16 +25,47 @@ export function StarterOutfitPreview() {
       <summary className="cursor-pointer text-sm font-bold">Thử phối đồ mẫu</summary>
       <div className="mt-3 grid grid-cols-2 gap-2">
         {slots.map((slot, index) => (
-          <label key={slot.category} htmlFor={id + slot.category} className="text-xs">
-            {slot.label}
-            <select id={id + slot.category} className="block w-full rounded border p-1" value={selection[index]}
-              onChange={event => setSelection(selection.map((value, i) => i === index ? event.target.value : value))}>
-              {!slot.required && <option value="">Bỏ qua</option>}
-              {slot.items.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-            </select>
-          </label>
+          <div key={slot.category}>
+            <label htmlFor={id + slot.category} className="text-xs">
+              {slot.label}
+              <select id={id + slot.category} className="block w-full rounded border p-1" value={selection[index]}
+                disabled={locked.has(slot.category)}
+                onChange={event => {
+                  setNotice('')
+                  setSelection(selection.map((value, i) => i === index ? event.target.value : value))
+                }}>
+                {!slot.required && <option value="">Bỏ qua</option>}
+                {slot.items.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+            </label>
+            <label className="mt-1 flex items-center gap-1 text-xs">
+              <input type="checkbox" checked={locked.has(slot.category)} disabled={!selection[index]}
+                aria-label={`Giữ món · ${slot.label}`}
+                onChange={event => {
+                  const updated = new Set(locked)
+                  if (event.target.checked) updated.add(slot.category)
+                  else updated.delete(slot.category)
+                  setLocked(updated)
+                  setNotice('')
+                }} />
+              Giữ món
+            </label>
+          </div>
         ))}
       </div>
+      <button type="button" className="mt-3 rounded-full border px-3 py-1 text-sm font-bold"
+        onClick={() => {
+          const next = nextStarterOutfit(STARTER_CLOSET_ITEMS, outfit, locked)
+          if (next) {
+            setSelection(slots.map(slot => next.find(item => item.category === slot.category)?.id ?? ''))
+            setNotice('')
+          } else {
+            setNotice('Chưa có cách phối khác. Hãy bỏ giữ món hoặc chọn thêm món.')
+          }
+        }}>
+        Gợi ý bộ khác
+      </button>
+      <p role="status" className="text-xs">{notice}</p>
       <ul aria-label="Màu của bộ đang phối" className="mt-3 flex flex-wrap gap-2">
         {outfit.map(item => (
           <li key={item.id} className="inline-flex items-center gap-1.5 text-xs">
