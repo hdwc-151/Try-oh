@@ -6,6 +6,7 @@ export function nextStarterOutfit(
   catalog: readonly WardrobeItem[],
   selected: readonly WardrobeItem[],
   locked: ReadonlySet<GarmentCategory>,
+  occasion?: string,
 ): WardrobeItem[] | undefined {
   let combinations: WardrobeItem[][] = [[]]
   for (const current of selected) {
@@ -14,7 +15,7 @@ export function nextStarterOutfit(
       : catalog.filter(item => item.category === current.category)
     combinations = combinations.flatMap(items => choices.map(item => [...items, item]))
   }
-  const ranked = combinations.map(items => ({ items, evaluation: evaluateOutfit(items) }))
+  const ranked = combinations.map(items => ({ items, evaluation: evaluateOutfit(items, { occasion }) }))
     .filter(candidate => !candidate.evaluation.vetoed)
     .sort((a, b) => b.evaluation.score - a.evaluation.score)
 

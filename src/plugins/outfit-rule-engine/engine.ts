@@ -1,3 +1,4 @@
+import { occasionAdjustment } from './occasions.js';
 import type {
 
   OutfitScoreBreakdown,
@@ -31,7 +32,7 @@ function classifyBand(score: number): { band: ScoreBand; label: string } {
  */
 export function evaluateOutfit(
   items: WardrobeItem[],
-  options: { weather?: WeatherSnapshot; preferStreetwear?: boolean } = {}
+  options: { weather?: WeatherSnapshot; preferStreetwear?: boolean; occasion?: string } = {}
 ): OutfitScoreBreakdown {
   if (items.length < 2) {
     return {
@@ -152,6 +153,12 @@ export function evaluateOutfit(
   let formalityScore = formalityGap === 0 ? 18.8 : 15.6;
   if (boldPatterns.length <= 1) {
     formalityScore += 1.05;
+  }
+
+  const context = occasionAdjustment(primary, options.occasion);
+  if (context) {
+    formalityScore = Math.max(0, formalityScore - context.penalty);
+    reasons.unshift(context.reason);
   }
 
   // --- AXIS 4: WEATHER FIT (max 15) ---

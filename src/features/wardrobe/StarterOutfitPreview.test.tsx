@@ -34,3 +34,15 @@ it('giữ đúng áo, đổi quần và báo khi mọi món đang chọn đều 
   fireEvent.click(screen.getByLabelText('Giữ món · Áo'))
   expect(top).toBeEnabled()
 })
+
+it('đổi nhu cầu mặc cập nhật giải thích và giữ nguyên món đã khóa', () => {
+  render(<StarterOutfitPreview />)
+  fireEvent.click(screen.getByText('Thử phối đồ mẫu'))
+  fireEvent.click(screen.getByLabelText('Giữ món · Áo'))
+  const top = screen.getByRole('combobox', { name: 'Áo' }) as HTMLSelectElement
+  const original = top.value
+  fireEvent.change(screen.getByLabelText('Nhu cầu mặc'), { target: { value: 'professional/office' } })
+  expect(screen.getByText(/Đi làm:/)).toBeInTheDocument()
+  expect(top).toBeDisabled()
+  expect(top.value).toBe(original)
+})
