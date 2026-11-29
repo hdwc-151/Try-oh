@@ -1,3 +1,4 @@
+import { OutfitScoreDetails } from './OutfitScoreDetails'
 import { useId, useState } from 'react'
 import { evaluateOutfit } from '../../plugins/outfit-rule-engine/engine'
 import { STARTER_CLOSET_ITEMS } from './starterClosetData'
@@ -94,6 +95,7 @@ export function StarterOutfitPreview() {
         <strong>Điểm phối tham khảo · {result.formattedScore}/100</strong>
         <br />{result.vetoReason || result.reason}
       </p>
+      <OutfitScoreDetails result={result} />
     </details>
   )
 }
