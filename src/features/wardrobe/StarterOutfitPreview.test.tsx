@@ -46,3 +46,18 @@ it('đổi nhu cầu mặc cập nhật giải thích và giữ nguyên món đ�
   expect(top).toBeDisabled()
   expect(top.value).toBe(original)
 })
+
+it('giải thích điểm từng tiêu chí và cập nhật độ trang trọng theo dịp', () => {
+  render(<StarterOutfitPreview />)
+  fireEvent.click(screen.getByText('Thử phối đồ mẫu'))
+  fireEvent.click(screen.getByText('Xem điểm theo tiêu chí'))
+  const row = screen.getByText('Độ trang trọng và họa tiết').parentElement!
+  const before = row.textContent
+  expect(screen.getAllByRole('definition')).toHaveLength(5)
+  expect(screen.getByText(/Chưa chọn thời tiết/)).toBeVisible()
+  fireEvent.change(screen.getByLabelText('Nhu cầu mặc'), { target: { value: 'social/reception' } })
+  expect(row.textContent).not.toBe(before)
+  const items = ['top', 'bottom'].map(category => STARTER_CLOSET_ITEMS.find(item => item.category === category)!)
+  const score = evaluateOutfit(items, { occasion: 'social/reception' }).axes.formality
+  expect(row).toHaveTextContent(score.toFixed(2).replace('.', ',') + ' / 20')
+})
