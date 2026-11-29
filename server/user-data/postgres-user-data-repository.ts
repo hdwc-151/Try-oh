@@ -1,3 +1,4 @@
+import { SharedPollStore } from '../social/shared-poll-store.js'
 import type { PersonImageRecord } from './person-image.js'
 import type { SavedOutfitRecord } from './saved-outfit.js'
 import type { TryOnResultRecord } from './try-on-result.js'
@@ -9,7 +10,18 @@ import type { DeletedUserData, UserDataRepository } from './user-data-repository
 const iso = (value: Date | string): string => new Date(value).toISOString()
 
 export class PostgresUserDataRepository implements UserDataRepository {
-  constructor(private readonly pool: PostgresPool) {}
+  readonly publicPolls: SharedPollStore
+
+  constructor(private readonly pool: PostgresPool) {
+    const sql = (query: string) => {
+      let index = 0
+      return query.replace(/\?/g, () => '$' + (++index))
+    }
+    this.publicPolls = new SharedPollStore({
+      rows: async (query, args) => (await pool.query(sql(query),args)).rows,
+      change: async (query, args) => (await pool.query(sql(query),args)).rowCount ?? 0,
+    })
+  }
 
   async getPersonImage(userId: string): Promise<PersonImageRecord | null> {
     const result = await this.pool.query<{
@@ -89,14 +101,19 @@ export class PostgresUserDataRepository implements UserDataRepository {
     const result = await this.pool.query<{
       id: string; front_image_url: string; front_image_key: string | null;
       back_image_url: string | null; back_image_key: string | null;
-      garment_ids: string[]; created_at: Date | string
+      title: string | null; garment_ids: string[]; created_at: Date | string
     }>(`SELECT id, front_image_url, front_image_key, back_image_url, back_image_key,
-        garment_ids, created_at FROM saved_outfits WHERE user_id = $1 ORDER BY created_at DESC${pagination}`, values)
+        garment_ids, created_at, title FROM saved_outfits WHERE user_id = $1 ORDER BY created_at DESC${pagination}`, values)
     return result.rows.map((row) => ({
       id: row.id, frontImageUrl: row.front_image_url, frontImageKey: row.front_image_key,
       backImageUrl: row.back_image_url, backImageKey: row.back_image_key,
-      garmentIds: row.garment_ids ?? [], createdAt: iso(row.created_at),
+      ...(row.title === null ? {} : {title: row.title}), garmentIds: row.garment_ids ?? [], createdAt: iso(row.created_at),
     }))
+  }
+
+  async renameOutfit(userId: string, id: string, title: string, onlyIfUnset = false) {
+    const result=await this.pool.query('UPDATE saved_outfits SET title=$3 WHERE user_id=$1 AND id=$2'+(onlyIfUnset ? ' AND title IS NULL' : ''),[userId,id,title])
+    return result.rowCount === 1
   }
 
   async countSavedOutfits(userId: string): Promise<number> {
@@ -178,6 +195,18 @@ export class PostgresUserDataRepository implements UserDataRepository {
     return result.rowCount === 1
   }
 
+  async getStarterCloset(userId: string) {
+    const { rows } = await this.pool.query<{ item_ids: string[]; revision: number }>('SELECT item_ids, revision FROM starter_closets WHERE user_id=$1', [userId])
+    return rows[0] ? { itemIds: rows[0].item_ids, revision: rows[0].revision } : { itemIds: [], revision: 0 }
+  }
+
+  async saveStarterCloset(userId: string, ids: string[], revision: number) {
+    const result = revision === 0
+      ? await this.pool.query('INSERT INTO starter_closets(user_id,item_ids,revision) VALUES($1,$2,1) ON CONFLICT DO NOTHING', [userId, ids])
+      : await this.pool.query('UPDATE starter_closets SET item_ids=$2, revision=revision+1 WHERE user_id=$1 AND revision=$3', [userId, ids, revision])
+    return result.rowCount === 1
+  }
+
   async clearAllUserData(userId: string): Promise<DeletedUserData> {
     const client = await this.pool.connect()
     try {
@@ -189,6 +218,7 @@ export class PostgresUserDataRepository implements UserDataRepository {
       )
       await client.query('DELETE FROM person_images WHERE user_id=$1', [userId])
       await client.query('DELETE FROM try_on_images WHERE user_id=$1', [userId])
+      await client.query('DELETE FROM starter_closets WHERE user_id=$1', [userId])
       await client.query('DELETE FROM saved_outfits WHERE user_id=$1', [userId])
       await client.query('COMMIT')
       return {

@@ -1,3 +1,4 @@
+import { acceptHistory, historyKey, withinHistory, type FriendHistory } from './friend-history.js'
 import Database from 'better-sqlite3'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { AuthError } from '../auth/auth-service.js'
@@ -7,13 +8,13 @@ import { prepareSocialSearch, socialSearchScore } from './search.js'
 import { canViewProfile, DEFAULT_PROFILE_VISIBILITY, parsePollHours, parseProfileVisibility, resolvePollAudience } from './poll-audience.js'
 
 type Profile = Omit<SocialProfile, 'name'>
-type RequestRow = { id: string; from: string; to: string; createdAt: number }
+type RequestRow = { sharePast15d?: boolean; id: string; from: string; to: string; createdAt: number }
 type Group = { id: string; ownerId: string; name: string; members: string[] }
 type Poll = { id: string; ownerId: string; title: string; outfitIds: string[]; imageOptions?: { id: string; imageUrl: string }[]; visibility?: SocialVisibility; groupIds?: string[]; recipients: string[]; votes: Record<string, string>; createdAt: number; expiresAt: number; closed: boolean; winnerId: string | null; notified: boolean }
 type Post = { id: string; ownerId: string; caption: string; imageUrls: string[]; visibility: SocialVisibility; groupIds: string[]; createdAt: number }
 type Notice = { id: string; userId: string; actor: string; kind: 'request' | 'poll' | 'result'; targetId: string; read: boolean; createdAt: number }
-type State = { profiles: Profile[]; friends: [string, string][]; requests: RequestRow[]; groups: Group[]; polls: Poll[]; posts: Post[]; follows: [string, string][]; blocks: [string, string][]; reports: { id: string; from: string; target: string; reason: string; createdAt: number }[]; notices: Notice[]; policies: (OutfitPolicy & { ownerId: string })[]; temporaryImages: { key: string; ownerId: string; createdAt?: number }[] }
-const fresh = (): State => ({ profiles: [], friends: [], requests: [], groups: [], polls: [], posts: [], follows: [], blocks: [], reports: [], notices: [], policies: [], temporaryImages: [] })
+type State = { history: FriendHistory; profiles: Profile[]; friends: [string, string][]; requests: RequestRow[]; groups: Group[]; polls: Poll[]; posts: Post[]; follows: [string, string][]; blocks: [string, string][]; reports: { id: string; from: string; target: string; reason: string; createdAt: number }[]; notices: Notice[]; policies: (OutfitPolicy & { ownerId: string })[]; temporaryImages: { key: string; ownerId: string; createdAt?: number }[] }
+const fresh = (): State => ({ history: {}, profiles: [], friends: [], requests: [], groups: [], polls: [], posts: [], follows: [], blocks: [], reports: [], notices: [], policies: [], temporaryImages: [] })
 const fail = (message: string, code = 400): never => { throw new AuthError(code, message) }
 const str = (v: unknown, max = 120): string => typeof v === 'string' && v.trim().length <= max ? v.trim() : fail('Dữ liệu văn bản không hợp lệ.')
 const ids = (v: unknown, max = 100): string[] => Array.isArray(v) && v.length <= max && v.every(x => typeof x === 'string' && x.length < 150) ? [...new Set(v as string[])] : fail('Danh sách không hợp lệ.')
@@ -34,6 +35,7 @@ export class SocialStore {
   close() { this.db.close() }
   private load(): State {
     const state = JSON.parse((this.db.prepare('SELECT data FROM social_state WHERE id = 1').get() as { data: string }).data) as State
+    state.history ??= {}
     state.posts ??= []
     state.follows ??= []
     for (const profile of state.profiles ?? []) profile.profileVisibility ??= DEFAULT_PROFILE_VISIBILITY
@@ -56,6 +58,10 @@ export class SocialStore {
     const pairIsLive = ([first, second]: [string, string]) => live.has(first) && live.has(second)
     s.profiles = s.profiles.filter(profile => live.has(profile.id))
     s.friends = s.friends.filter(pairIsLive)
+    for (const key of Object.keys(s.history)) {
+      const [owner, viewer] = key.split(':')
+      if (!owner || !viewer || !live.has(owner) || !live.has(viewer)) delete s.history[key]
+    }
     s.requests = s.requests.filter(request => live.has(request.from) && live.has(request.to))
     s.groups = s.groups
       .filter(group => live.has(group.ownerId))
@@ -113,7 +119,7 @@ export class SocialStore {
     if (post.ownerId === viewer) return true
     if (this.blocked(s, post.ownerId, viewer)) return false
     if (post.visibility === 'public') return true
-    if (post.visibility === 'friends') return this.friend(s, post.ownerId, viewer)
+    if (post.visibility === 'friends') return this.friend(s, post.ownerId, viewer) && withinHistory(s.history, post.ownerId, viewer, post.createdAt)
     if (post.visibility === 'groups') return s.groups.some(group => post.groupIds.includes(group.id) && group.members.includes(post.ownerId) && group.members.includes(viewer))
     return false
   }
@@ -235,6 +241,8 @@ export class SocialStore {
     return false
   }
   private sever(s: State, a: string, b: string) {
+    delete s.history[historyKey(a,b)]
+    delete s.history[historyKey(b,a)]
     s.friends = s.friends.filter(([x,y]) => !((x === a && y === b) || (x === b && y === a)))
     s.requests = s.requests.filter(r => !((r.from === a && r.to === b) || (r.from === b && r.to === a)))
     for (const g of s.groups) { if(g.ownerId === a) g.members=g.members.filter(id=>id!==b); if(g.ownerId===b) g.members=g.members.filter(id=>id!==a) }
@@ -274,11 +282,14 @@ export class SocialStore {
         const known=this.friends(s,user).some(id=>this.friend(s,target,id))
         if(!validCode&&(other!.invitePolicy==='code'||((this.restricted(other!)||other!.invitePolicy==='known')&&!known))) fail('Người này chỉ nhận lời mời có mã mời hoặc từ bạn chung.',403)
         if(s.notices.filter(n=>n.actor===user&&n.kind==='request'&&n.createdAt>Date.now()-86400000).length>=30) fail('Đã đạt giới hạn lời mời hôm nay.',429)
-        const r={id:randomUUID(),from:user,to:target,createdAt:Date.now()};s.requests.push(r);this.notice(s,target,user,'request',r.id)
+        const r={id:randomUUID(),from:user,to:target,createdAt:Date.now(),sharePast15d:body.sharePast15d===true};s.requests.push(r);this.notice(s,target,user,'request',r.id)
       } else if(action==='request-response') {
         const r=s.requests.find(r=>r.id===body.id); if(!r) fail('Lời mời không còn tồn tại.',404)
         if(body.decision==='cancel'){if(r!.from!==user)fail('Không có quyền.',403)}else{if(r!.to!==user)fail('Không có quyền.',403);if(body.decision!=='accept'&&body.decision!=='decline')fail('Thao tác không hợp lệ.')}
-        if(body.decision==='accept'&&!this.blocked(s,r!.from,r!.to)) s.friends.push([r!.from,r!.to])
+        if(body.decision==='accept'&&!this.blocked(s,r!.from,r!.to)) {
+          s.friends.push([r!.from,r!.to])
+          acceptHistory(s.history,r!.from,r!.to,r!.sharePast15d,body.sharePast15d)
+        }
         s.requests=s.requests.filter(x=>x.id!==r!.id)
       } else if(action==='unfriend'||action==='block'||action==='unblock'||action==='report') {
         if(target===user||!s.profiles.some(p=>p.id===target))fail('Người dùng không hợp lệ.')
