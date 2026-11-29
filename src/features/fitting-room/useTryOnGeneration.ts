@@ -32,7 +32,7 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
   const refreshHistory = useCallback(async () => {
     setHistoryError(null)
     try {
-      const raw = await tryOnApi.listOutfits()
+      const raw = await tryOnApi.listOutfits({ force: true })
       setHistory(applyOutfitCustomizations(raw))
     } catch (error) {
       setHistoryError(error instanceof Error ? error.message : 'Không thể tải Bộ đồ của tôi.')

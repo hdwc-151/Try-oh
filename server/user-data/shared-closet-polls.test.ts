@@ -26,6 +26,7 @@ it('retains a saved title across devices and imports an old device label only on
   expect(await phone.renameOutfit(owner, id, 'Tên cũ', true)).toBe(false)
   expect((await phone.listSavedOutfits(owner))[0]?.title).toBe('Đi làm')
   expect(await phone.renameOutfit(other, id, 'Tài khoản khác')).toBe(false)
+  expect(await phone.renameOutfit(owner, 'imported-1710000000000', 'Bộ cũ')).toBe(false)
   expect(await phone.renameOutfit(owner, id, '')).toBe(true)
   expect(await web.renameOutfit(owner, id, 'Tên cũ', true)).toBe(false)
   expect((await web.listSavedOutfits(owner))[0]?.title).toBe('')
@@ -34,6 +35,7 @@ it('shows only the selected photos until expiry and replaces a guest vote atomic
   const repo=new PostgresUserDataRepository(db.pool), store=repo.publicPolls
   for(const id of ids)await repo.saveOutfit(owner,{id,createdAt:new Date().toISOString(),frontImageKey:id+'.png',frontImageUrl:'/uploads/'+id+'.png',backImageKey:null,backImageUrl:null,garmentIds:[]})
   expect(await store.create(other,...ids,1,true)).toBeNull()
+  expect(await store.create(owner,'imported-1710000000000',ids[1],1,true)).toBeNull()
   const {slug}= (await store.create(owner,...ids,1,true))!
   expect(await store.image(slug,'A')).toBe(ids[0]+'.png')
   expect((await store.get(slug,'guest'))?.totals).toBeNull()

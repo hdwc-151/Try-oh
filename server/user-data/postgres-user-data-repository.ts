@@ -112,7 +112,7 @@ export class PostgresUserDataRepository implements UserDataRepository {
   }
 
   async renameOutfit(userId: string, id: string, title: string, onlyIfUnset = false) {
-    const result=await this.pool.query('UPDATE saved_outfits SET title=$3 WHERE user_id=$1 AND id=$2'+(onlyIfUnset ? ' AND title IS NULL' : ''),[userId,id,title])
+    const result=await this.pool.query('UPDATE saved_outfits SET title=$3 WHERE user_id=$1 AND id::text=$2'+(onlyIfUnset ? ' AND title IS NULL' : ''),[userId,id,title])
     return result.rowCount === 1
   }
 

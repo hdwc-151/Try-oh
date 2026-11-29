@@ -126,6 +126,18 @@ export const tryOnApi = {
     return applyOutfitCustomizations(await outfitsRequest)
   },
 
+  async renameOutfit(id: string, title: string, onlyIfUnset = false): Promise<boolean> {
+    const response = await apiFetch(`/api/generations/outfits/${encodeURIComponent(id)}/title`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, onlyIfUnset }),
+    })
+    if (!response.ok) throw new Error('Chưa lưu được tên outfit.')
+    const { updated } = await response.json() as { updated: boolean }
+    invalidateOutfits()
+    return updated
+  },
+
   async deleteOutfit(id: string): Promise<void> {
     const epoch = outfitsEpoch
     const response = await apiFetch(`/api/generations/outfits/${encodeURIComponent(id)}`, {

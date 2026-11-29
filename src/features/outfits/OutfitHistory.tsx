@@ -1,4 +1,4 @@
-import { apiFetch } from '../../services/api-client'
+import { tryOnApi } from '../../services/try-on-api'
 import { ShareOutfitPoll } from '../social/ShareOutfitPoll'
 import { ArrowLeft, CalendarDays, Images, LoaderCircle, Maximize2, Pencil, Sparkles, Trash2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -56,8 +56,8 @@ export function OutfitHistory({
       for (const outfit of outfits) {
         const title = customizations[outfit.id]?.title?.trim().slice(0,60)
         if (!active || outfit.title !== undefined || !title) continue
-        const res = await apiFetch('/api/generations/outfits/'+outfit.id+'/title',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({title,onlyIfUnset:true})})
-        if (res.ok && (await res.json()).updated && active) onUpdateOutfit?.(outfit.id,{title})
+        const imported = await tryOnApi.renameOutfit(outfit.id, title, true)
+        if (imported && active) onUpdateOutfit?.(outfit.id, { title })
       }
     }
     void importTitles().catch(()=>{})
@@ -99,8 +99,7 @@ export function OutfitHistory({
     })
     setSocial(nextSocial)
     const title = updates.title?.trim() ?? ''
-    const response = await apiFetch('/api/generations/outfits/'+id+'/title',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({title})})
-    if (!response.ok) throw new Error('Chưa lưu được tên outfit.')
+    await tryOnApi.renameOutfit(id, title)
     onUpdateOutfit?.(id,{title})
     saveOutfitCustomization(id, { title })
     setCustomizations(getOutfitCustomizations())

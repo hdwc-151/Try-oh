@@ -1,3 +1,4 @@
+import { isSavedOutfitId } from '../user-data/saved-outfit.js'
 import { reactions } from './poll-reactions.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { Router, type Request, type Response } from 'express'
@@ -47,7 +48,7 @@ export function publicPollOwner(store: SharedPollStore) {
   router.get('/',async(req,res)=>{res.json({items:await store.list(req.authUser.id)})})
   router.post('/',async(req,res)=>{
     const {a,b,hours=24,blind=true,shareImages}=req.body ?? {}
-    if(typeof a!=='string'||typeof b!=='string'||!uuid.test(a)||!uuid.test(b)||a===b||shareImages!==true||typeof blind!=='boolean'||!Number.isInteger(hours)||hours<1||hours>24){
+    if(!isSavedOutfitId(a)||!isSavedOutfitId(b)||a===b||shareImages!==true||typeof blind!=='boolean'||!Number.isInteger(hours)||hours<1||hours>24){
       res.status(400).json({message:'Chọn hai outfit khác nhau và xác nhận chia sẻ ảnh.'});return
     }
     const link=await store.create(req.authUser.id,a,b,hours,blind)

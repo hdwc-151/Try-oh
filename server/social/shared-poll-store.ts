@@ -20,7 +20,7 @@ export class SharedPollStore {
     const expires = Date.now() + hours * 3600000
     const count = await this.db.change(`INSERT INTO public_poll_links(slug,owner,option_a,option_b,expires,blind)
       SELECT ?,a.user_id,a.id,b.id,?,? FROM saved_outfits a JOIN saved_outfits b ON b.user_id=a.user_id
-      WHERE a.user_id=? AND a.id=? AND b.id=? AND a.id<>b.id AND a.front_image_key IS NOT NULL AND b.front_image_key IS NOT NULL`,
+      WHERE a.user_id=? AND CAST(a.id AS TEXT)=? AND CAST(b.id AS TEXT)=? AND a.id<>b.id AND a.front_image_key IS NOT NULL AND b.front_image_key IS NOT NULL`,
       [slug,expires,Number(blind),owner,a,b])
     return count === 1 ? {slug,expires} : null
   }

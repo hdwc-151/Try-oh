@@ -85,7 +85,7 @@ describe('HTTP API', () => {
     const user = (await (await fetch(baseUrl+'/api/auth/me',{headers:web})).json()).user
     expect((await (await fetch(baseUrl+'/api/auth/me',{headers:mobile})).json()).user.id).toBe(user.id)
     const repo = new SqliteUserDataRepository(directory+'/test.sqlite')
-    const id='20000000-0000-4000-8000-000000000023'
+    const id='imported-1732894200000'
     try {
       repo.saveOutfit(user.id,{id,frontImageUrl:'/uploads/test',frontImageKey:'test',backImageKey:null,backImageUrl:null,garmentIds:[],createdAt:new Date().toISOString()})
     } finally {repo.close()}
@@ -106,7 +106,7 @@ describe('HTTP API', () => {
     const user=(await (await fetch(baseUrl+'/api/auth/me',{headers:{Cookie:cookie}})).json()).user
     const repo = new SqliteUserDataRepository(path.join(directory,'test.sqlite'))
     const disk = new LocalImageStorage(path.join(directory,'uploads'))
-    const ids=['20000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000002']
+    const ids=['imported-1732894200001','20000000-0000-4000-8000-000000000002']
     try {
       for(const id of ids){
         const key=await disk.save(await sharp({create:{width:10,height:12,channels:3,background:'white'}}).png().toBuffer(),'image/png')

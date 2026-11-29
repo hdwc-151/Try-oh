@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import { isSavedOutfitId } from '../user-data/saved-outfit.js'
 import { randomUUID } from 'node:crypto'
 import type { GarmentRepository } from '../garments/garment-repository.js'
 import type { ImageStorage } from '../storage/image-storage.js'
@@ -89,7 +90,7 @@ export function createGenerationRouter(
     if (typeof title !== 'string' || title.trim().length > 60 || typeof onlyIfUnset !== 'boolean') {
       res.status(400).json({message:'Tên outfit tối đa 60 ký tự.'});return
     }
-    if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(String(req.params.id))){res.sendStatus(404);return}
+    if(!isSavedOutfitId(req.params.id)){res.sendStatus(404);return}
     const updated=await userData.renameOutfit(req.authUser.id,String(req.params.id),title.trim(),onlyIfUnset)
     if(!updated && !onlyIfUnset){res.sendStatus(404);return}
     res.json({updated})
