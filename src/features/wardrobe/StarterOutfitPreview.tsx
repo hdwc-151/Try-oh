@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { evaluateOutfit } from '../../plugins/outfit-rule-engine/engine'
 import { STARTER_CLOSET_ITEMS } from './starterClosetData'
 
+import { occasionGroups } from '../../plugins/outfit-rule-engine/occasions'
 import { nextStarterOutfit } from '../../plugins/outfit-rule-engine/nextStarterOutfit'
 import type { GarmentCategory } from '../../plugins/outfit-rule-engine/types'
 
@@ -17,12 +18,27 @@ export function StarterOutfitPreview() {
   const id = useId()
   const [selection, setSelection] = useState(() => slots.map(slot => slot.required ? slot.items[0].id : ''))
   const [locked, setLocked] = useState<Set<GarmentCategory>>(new Set())
+  const [occasion, setOccasion] = useState('')
   const [notice, setNotice] = useState('')
   const outfit = STARTER_CLOSET_ITEMS.filter(item => selection.includes(item.id))
-  const result = evaluateOutfit(outfit)
+  const result = evaluateOutfit(outfit, { occasion })
   return (
     <details className="mx-4 mb-3 rounded-xl border border-black/10 px-4 py-2">
       <summary className="cursor-pointer text-sm font-bold">Thử phối đồ mẫu</summary>
+      <label className="mt-3 block text-sm">
+        Nhu cầu mặc
+        <select className="ml-2 rounded border p-1" value={occasion} onChange={event => {
+          setOccasion(event.target.value)
+          setNotice('')
+        }}>
+          <option value="">Phối tự do</option>
+          {occasionGroups.map(group => (
+            <optgroup key={group.id} label={group.label}>
+              {group.contexts.map(context => <option key={context.id} value={context.id}>{context.label}</option>)}
+            </optgroup>
+          ))}
+        </select>
+      </label>
       <div className="mt-3 grid grid-cols-2 gap-2">
         {slots.map((slot, index) => (
           <div key={slot.category}>
@@ -55,7 +71,7 @@ export function StarterOutfitPreview() {
       </div>
       <button type="button" className="mt-3 rounded-full border px-3 py-1 text-sm font-bold"
         onClick={() => {
-          const next = nextStarterOutfit(STARTER_CLOSET_ITEMS, outfit, locked)
+          const next = nextStarterOutfit(STARTER_CLOSET_ITEMS, outfit, locked, occasion)
           if (next) {
             setSelection(slots.map(slot => next.find(item => item.category === slot.category)?.id ?? ''))
             setNotice('')
