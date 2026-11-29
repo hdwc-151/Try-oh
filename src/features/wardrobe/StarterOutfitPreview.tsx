@@ -20,9 +20,13 @@ export function StarterOutfitPreview() {
   const [selection, setSelection] = useState(() => slots.map(slot => slot.required ? slot.items[0].id : ''))
   const [locked, setLocked] = useState<Set<GarmentCategory>>(new Set())
   const [occasion, setOccasion] = useState('')
+  const [temperature, setTemperature] = useState('')
+  const degrees = temperature.trim() ? Number(temperature) : NaN
+  const hasTemperature = Number.isFinite(degrees) && degrees >= -60 && degrees <= 60
+  const weather = hasTemperature ? { temperatureC: degrees } : undefined
   const [notice, setNotice] = useState('')
   const outfit = STARTER_CLOSET_ITEMS.filter(item => selection.includes(item.id))
-  const result = evaluateOutfit(outfit, { occasion })
+  const result = evaluateOutfit(outfit, { occasion, weather })
   return (
     <details className="mx-4 mb-3 rounded-xl border border-black/10 px-4 py-2">
       <summary className="cursor-pointer text-sm font-bold">Thử phối đồ mẫu</summary>
@@ -40,6 +44,20 @@ export function StarterOutfitPreview() {
           ))}
         </select>
       </label>
+      <label className="mt-2 block text-sm">
+        Nhiệt độ nơi bạn mặc (°C)
+        <input type="number" min={-60} max={60} step="any" placeholder="Tùy chọn"
+          className="ml-2 w-24 rounded border p-1" value={temperature}
+          aria-invalid={Boolean(temperature) && !hasTemperature}
+          aria-describedby={temperature && !hasTemperature ? id + '-temperature-error' : undefined}
+          onChange={event => {
+            setTemperature(event.target.value)
+            setNotice('')
+          }} />
+      </label>
+      {temperature && !hasTemperature && (
+        <p id={id + '-temperature-error'} className="text-xs">Nhập nhiệt độ từ −60 đến 60 °C. Điểm hiện dùng mức mặc định.</p>
+      )}
       <div className="mt-3 grid grid-cols-2 gap-2">
         {slots.map((slot, index) => (
           <div key={slot.category}>
@@ -72,7 +90,7 @@ export function StarterOutfitPreview() {
       </div>
       <button type="button" className="mt-3 rounded-full border px-3 py-1 text-sm font-bold"
         onClick={() => {
-          const next = nextStarterOutfit(STARTER_CLOSET_ITEMS, outfit, locked, occasion)
+          const next = nextStarterOutfit(STARTER_CLOSET_ITEMS, outfit, locked, occasion, weather)
           if (next) {
             setSelection(slots.map(slot => next.find(item => item.category === slot.category)?.id ?? ''))
             setNotice('')
@@ -95,7 +113,7 @@ export function StarterOutfitPreview() {
         <strong>Điểm phối tham khảo · {result.formattedScore}/100</strong>
         <br />{result.vetoReason || result.reason}
       </p>
-      <OutfitScoreDetails result={result} />
+      <OutfitScoreDetails result={result} temperatureC={weather?.temperatureC} />
     </details>
   )
 }

@@ -28,3 +28,15 @@ describe('gợi ý cho tủ đồ mẫu', () => {
     expect(nextStarterOutfit(catalog, [tops[0], boldBottom], new Set(['bottom']))).toBeUndefined()
   })
 })
+
+it('ưu tiên áo nhẹ khi nóng và áo ấm khi lạnh với cùng một quần đã khóa', () => {
+  const top = STARTER_CLOSET_ITEMS.find(item => item.category === 'top')!
+  const bottom = { ...STARTER_CLOSET_ITEMS.find(item => item.category === 'bottom')!, warmth: 1 as const }
+  const light = { ...top, id: 'light', warmth: 1 as const }
+  const warm = { ...top, id: 'warm', warmth: 3 as const }
+  const catalog = [light, warm, bottom]
+  const choose = (temperatureC: number) =>
+    nextStarterOutfit(catalog, [top, bottom], new Set(['bottom']), 'everyday/campus', { temperatureC })
+  expect(choose(35)).toEqual([light, bottom])
+  expect(choose(10)).toEqual([warm, bottom])
+})

@@ -30,10 +30,10 @@ export interface WardrobeItem {
 }
 
 export interface WeatherSnapshot {
-  city: string;
+  city?: string;
   temperatureC: number;
-  rainProbability: number; // 0 - 100
-  fetchedAt: string;
+  rainProbability?: number; // 0 - 100
+  fetchedAt?: string;
 }
 
 export type ScoreBand =

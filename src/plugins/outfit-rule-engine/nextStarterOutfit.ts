@@ -1,5 +1,5 @@
 import { evaluateOutfit } from './engine'
-import type { GarmentCategory, WardrobeItem } from './types'
+import type { GarmentCategory, WardrobeItem, WeatherSnapshot } from './types'
 
 /** Cycle through valid combinations for the occupied slots of the starter closet. */
 export function nextStarterOutfit(
@@ -7,6 +7,7 @@ export function nextStarterOutfit(
   selected: readonly WardrobeItem[],
   locked: ReadonlySet<GarmentCategory>,
   occasion?: string,
+  weather?: WeatherSnapshot,
 ): WardrobeItem[] | undefined {
   let combinations: WardrobeItem[][] = [[]]
   for (const current of selected) {
@@ -15,7 +16,7 @@ export function nextStarterOutfit(
       : catalog.filter(item => item.category === current.category)
     combinations = combinations.flatMap(items => choices.map(item => [...items, item]))
   }
-  const ranked = combinations.map(items => ({ items, evaluation: evaluateOutfit(items, { occasion }) }))
+  const ranked = combinations.map(items => ({ items, evaluation: evaluateOutfit(items, { occasion, weather }) }))
     .filter(candidate => !candidate.evaluation.vetoed)
     .sort((a, b) => b.evaluation.score - a.evaluation.score)
 

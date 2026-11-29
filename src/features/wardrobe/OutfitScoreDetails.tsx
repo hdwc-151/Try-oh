@@ -9,7 +9,7 @@ const criteria = {
   contrast: { label: 'Tương phản sáng tối', max: 10 },
 } satisfies Record<keyof OutfitScoreBreakdown['axes'], { label: string; max: number }>
 
-export function OutfitScoreDetails({ result }: { result: OutfitScoreBreakdown }) {
+export function OutfitScoreDetails({ result, temperatureC }: { result: OutfitScoreBreakdown; temperatureC?: number }) {
   if (result.vetoed) return null
 
   return (
@@ -29,7 +29,9 @@ export function OutfitScoreDetails({ result }: { result: OutfitScoreBreakdown })
           )
         })}
       </dl>
-      <p className="mt-2 text-xs">Chưa chọn thời tiết nên tiêu chí này dùng điểm mặc định.</p>
+      <p className="mt-2 text-xs">{temperatureC === undefined
+        ? 'Chưa chọn thời tiết nên tiêu chí này dùng điểm mặc định.'
+        : `Điểm thời tiết dựa trên nhiệt độ bạn nhập: ${temperatureC} °C.`}</p>
     </details>
   )
 }

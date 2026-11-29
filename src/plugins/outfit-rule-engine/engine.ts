@@ -183,7 +183,7 @@ export function evaluateOutfit(
       }
     } else {
       weatherScore = 14.35;
-      reasons.push(`Hợp thời tiết ${weather.city} ${Math.round(weather.temperatureC)}°C`);
+      reasons.push(`Hợp thời tiết ${weather.city ? weather.city + ' ' : ''}${Math.round(weather.temperatureC)}°C`);
     }
   }
 
