@@ -15,6 +15,18 @@ Repo cá nhân dùng Node.js 24. Bản sản phẩm tại `F:\Fitsy` ở mốc `
 | Đối chiếu mã kế thừa | [Nguồn gốc dự án](UPSTREAM.md) |
 | Kiểm tra schema trước khi phát hành | [Database](docs/DATABASE.md) |
 
+## Tủ đồ và quyền của từng tài khoản
+
+Ở **Tủ đồ → Chọn các món tôi có**, chọn ít nhất bốn món mẫu rồi lưu. Điện thoại và web đọc cùng lựa chọn và tên outfit khi đăng nhập vào cùng tài khoản. Bạn có thể giữ một món, chọn dịp mặc rồi thử một cách phối khác theo nhiệt độ tự nhập hoặc thời tiết của tám thành phố. Bảng điểm giải thích từng tiêu chí.
+
+Ở **Bộ đồ của tôi → Chia sẻ bình chọn A/B**, chọn hai ảnh và xác nhận chia sẻ. Khách có thể bỏ phiếu trên trình duyệt. Chủ ảnh có thể thu hồi liên kết. Trên app, mở **Bình chọn** để chia sẻ hoặc **Hồ sơ** để vào không gian theo vai trò.
+
+| Người dùng | KOC/KOL | Kiểm duyệt và quản trị |
+|---|---|---|
+| Tủ đồ, phòng thử, bộ đã lưu, bạn bè và bình chọn | `/koc` trên web, Studio từ hồ sơ trên app | `/admin` trên web, tổng quan theo quyền từ hồ sơ trên app |
+
+[Đồng bộ tài khoản, quyền truy cập và lộ trình từ 17 repo tham khảo](docs/TAI_KHOAN_VA_LO_TRINH.md) · [Cây quy tắc phối đồ](docs/QUY_TAC_PHOI_DO.md)
+
 ## Cần cài gì để chạy demo?
 
 Bản demo web có nút **Vào demo** để tạo phiên riêng trong trình duyệt. Dùng ảnh mẫu. Xem [cấu hình bản demo web](docs/PUBLISHING.md#bản-demo-web).
@@ -75,7 +87,7 @@ npm run db:status
 npm run db:migrate
 ~~~
 
-Migration 001–012 được giữ nguyên. Các migration 013–016 thêm phiên thử trực tiếp, trạng thái OAuth dùng một lần, quyền hiển thị hồ sơ và tương thích tên tài khoản cũ. Sau khi deploy, kiểm tra `/api/health` báo sẵn sàng và đúng revision trước khi gửi link cho tester. [Cấu hình Render, Supabase, CI và EAS](docs/PUBLISHING.md).
+Migration 001–012 được giữ nguyên. Các migration 013–016 thêm phiên thử trực tiếp, trạng thái OAuth dùng một lần, quyền hiển thị hồ sơ và tương thích tên tài khoản cũ. Các migration 022–025 bổ sung tủ mẫu theo tài khoản, phạm vi lịch sử bạn bè, bình chọn liên kết và tên outfit. Sau khi deploy, kiểm tra `/api/health` báo sẵn sàng và đúng revision trước khi gửi link cho tester. [Cấu hình Render, Supabase, CI và EAS](docs/PUBLISHING.md).
 
 ## Cấu trúc
 
