@@ -51,6 +51,9 @@ export function AccountStarterCloset() {
   const catalog = saved?.revision ? items.filter(i => saved.itemIds.includes(i.id)) : items
   return <>
     <div className="mx-4 mb-2">
+      <p className="mb-1.5 text-xs text-ink/75">
+        {saved?.revision ? `Tủ mẫu · ${saved.itemIds.length}/${items.length} món đã chọn` : `Tủ mẫu · ${items.length} món để thử phối`}
+      </p>
       <button type="button" className="rounded-full border px-3 py-1.5 text-sm font-semibold" onClick={edit} disabled={saving}>
         {saved?.revision ? 'Chỉnh các món tôi có' : 'Chọn các món tôi có'}
       </button>

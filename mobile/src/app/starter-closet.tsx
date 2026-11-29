@@ -51,6 +51,9 @@ function ClosetEditor({closet, saved, reload}: {closet: Closet; saved: (value: C
     finally {setBusy(false)}
   }
   return <ScrollView contentContainerStyle={{padding:spacing.lg,gap:spacing.md}}>
+    <AppText variant="caption">{closet.revision
+      ? `Tủ mẫu · ${closet.itemIds.length}/${closet.catalog.length} món đã chọn`
+      : `Tủ mẫu · ${closet.catalog.length} món để thử phối`}</AppText>
     <AppButton title={closet.revision ? 'Chỉnh các món tôi có' : 'Chọn các món tôi có'} disabled={busy} onPress={() => setDraft(closet.itemIds)}/>
     {draft && <View style={{gap:8}}><AppText>Chọn ít nhất 4 món, gồm một áo và một quần hoặc váy.</AppText>
       <View style={row}>{closet.catalog.map(i => <Choice key={i.id} label={i.name} selected={draft.includes(i.id)} onPress={() => setDraft(draft.includes(i.id) ? draft.filter(id=>id!==i.id) : [...draft,i.id])}/>)}</View>
