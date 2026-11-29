@@ -1,3 +1,4 @@
+import { StarterOutfitPreview } from './StarterOutfitPreview'
 import { ArrowRight, Check, ImagePlus, LoaderCircle, Maximize2, Pencil, Plus, Search, Shirt, Trash2 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { garmentApi } from '../../services/garment-api'
@@ -327,6 +328,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
         </div>
       </div>
 
+      {mode === 'page' && <StarterOutfitPreview />}
       <div className="px-4 pb-3">
         <div className="mb-3">
           <label className="relative block">
