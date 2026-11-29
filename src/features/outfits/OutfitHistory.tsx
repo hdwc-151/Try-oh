@@ -1,3 +1,5 @@
+import { tryOnApi } from '../../services/try-on-api'
+import { ShareOutfitPoll } from '../social/ShareOutfitPoll'
 import { ArrowLeft, CalendarDays, Images, LoaderCircle, Maximize2, Pencil, Sparkles, Trash2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -48,6 +50,19 @@ export function OutfitHistory({
   const [preview, setPreview] = useState<SavedOutfit | null>(null)
   const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(null)
   const [customizations, setCustomizations] = useState<Record<string, OutfitCustomization>>(() => getOutfitCustomizations())
+  useEffect(() => {
+    let active = true
+    async function importTitles() {
+      for (const outfit of outfits) {
+        const title = customizations[outfit.id]?.title?.trim().slice(0,60)
+        if (!active || outfit.title !== undefined || !title) continue
+        const imported = await tryOnApi.renameOutfit(outfit.id, title, true)
+        if (imported && active) onUpdateOutfit?.(outfit.id, { title })
+      }
+    }
+    void importTitles().catch(()=>{})
+    return () => { active = false }
+  }, [outfits,customizations,onUpdateOutfit])
   const [editingOutfit, setEditingOutfit] = useState<SavedOutfit | null>(null)
   const [pendingDelete, setPendingDelete] = useState<SavedOutfit | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
@@ -83,7 +98,10 @@ export function OutfitHistory({
       groupIds: updates.groupIds,
     })
     setSocial(nextSocial)
-    saveOutfitCustomization(id, { title: updates.title })
+    const title = updates.title?.trim() ?? ''
+    await tryOnApi.renameOutfit(id, title)
+    onUpdateOutfit?.(id,{title})
+    saveOutfitCustomization(id, { title })
     setCustomizations(getOutfitCustomizations())
   }
 
@@ -152,6 +170,7 @@ export function OutfitHistory({
             </div>
           )}
 
+          <ShareOutfitPoll />
           {isLoading ? (
             <div className="grid min-h-[320px] place-items-center">
               <div className="flex flex-col items-center gap-3">
@@ -184,7 +203,7 @@ export function OutfitHistory({
               {renderedOutfits.map((outfit, index) => {
                 const defaultTitle = `Bộ thử ${outfits.length - index}`
                 const custom = customizations[outfit.id]
-                const displayTitle = custom?.title || defaultTitle
+                const displayTitle = (outfit.title ?? custom?.title) || defaultTitle
                 const frontImageUrl = custom?.frontImageUrl || outfit.frontImageUrl
                 const backImageUrl = custom?.backImageUrl !== undefined ? custom.backImageUrl : outfit.backImageUrl
 
@@ -367,7 +386,7 @@ export function OutfitHistory({
       <ConfirmDialog
         open={pendingDelete !== null}
         title="Xoá bộ đồ?"
-        description={pendingDelete ? `“${customizations[pendingDelete.id]?.title || 'Bộ thử'}” sẽ bị xoá khỏi Bộ đồ của tôi. Hành động này không thể hoàn tác.` : ''}
+        description={pendingDelete ? `“${(pendingDelete.title ?? customizations[pendingDelete.id]?.title) || 'Bộ thử'}” sẽ bị xoá khỏi Bộ đồ của tôi. Hành động này không thể hoàn tác.` : ''}
         confirmLabel="Xoá bộ đồ"
         cancelLabel="Giữ lại"
         isBusy={deletingId !== null}
@@ -393,7 +412,7 @@ export function OutfitHistory({
           <EditOutfitModal
             outfit={resolvedEditingOutfit}
             defaultTitle={defaultTitle}
-            currentTitle={custom?.title || undefined}
+            currentTitle={(editingOutfit.title ?? custom?.title) || undefined}
             currentVisibility={policy?.visibility ?? social?.me.defaultVisibility ?? 'private'}
             currentGroupIds={policy?.groupIds ?? []}
             groups={social?.groups ?? []}
@@ -409,7 +428,7 @@ export function OutfitHistory({
       {/* Modal Xem 2 góc */}
       {preview && (() => {
         const custom = customizations[preview.id]
-        const previewTitle = custom?.title || formatDate(preview.createdAt)
+        const previewTitle = (preview.title ?? custom?.title) || formatDate(preview.createdAt)
         const previewFront = custom?.frontImageUrl || preview.frontImageUrl
         const previewBack = custom?.backImageUrl !== undefined ? custom.backImageUrl : preview.backImageUrl
 

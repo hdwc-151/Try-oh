@@ -61,6 +61,86 @@ describe('HTTP API', () => {
     cookie = registered.headers.getSetCookie().map(value => value.split(';')[0]).join('; ')
   })
 
+  it('syncs the same closet across independent cookie and bearer sessions and detects stale edits', async () => {
+    const asJson = { ...MUTATION, 'Content-Type':'application/json' }
+    const login = await fetch(baseUrl+'/api/auth/login',{method:'POST',headers:asJson,body:JSON.stringify({email:'user@example.com',password:'password-123'})})
+    expect(login.status).toBe(200)
+    const pair = login.headers.getSetCookie().find(s=>s.startsWith('fitting_room_session='))!
+    const token = decodeURIComponent(pair.split(';')[0]!.slice('fitting_room_session='.length))
+    const mobile = { Authorization:'Bearer '+token }
+    const web = {Cookie:cookie}
+    const path = baseUrl+'/api/starter-closet'
+    const read = (headers: Record<string,string>) => fetch(path,{headers}).then(r=>r.json())
+    const save = (headers: Record<string,string>, itemIds:string[],revision:number) =>
+      fetch(path,{method:'PUT',headers:{...asJson,...headers},body:JSON.stringify({itemIds,revision})})
+    const initial = await read(web)
+    expect(initial.revision).toBe(0)
+    const ids = ['starter-black-tee','starter-white-tee','starter-blue-jeans','starter-white-shirt']
+    expect((await save(web,ids,0)).status).toBe(200)
+    expect((await read(mobile)).itemIds).toEqual(ids)
+    const more = [...ids,'starter-black-loafers']
+    expect((await save(mobile,more,1)).status).toBe(200)
+    expect((await save(web,ids,1)).status).toBe(409)
+    expect((await read(web)).itemIds).toEqual(more)
+    const user = (await (await fetch(baseUrl+'/api/auth/me',{headers:web})).json()).user
+    expect((await (await fetch(baseUrl+'/api/auth/me',{headers:mobile})).json()).user.id).toBe(user.id)
+    const repo = new SqliteUserDataRepository(directory+'/test.sqlite')
+    const id='imported-1732894200000'
+    try {
+      repo.saveOutfit(user.id,{id,frontImageUrl:'/uploads/test',frontImageKey:'test',backImageKey:null,backImageUrl:null,garmentIds:[],createdAt:new Date().toISOString()})
+    } finally {repo.close()}
+    const outfits=baseUrl+'/api/generations/outfits'
+    const rename=(headers:Record<string,string>,title:string,onlyIfUnset=false)=>fetch(outfits+'/'+id+'/title',{method:'PUT',headers:{...asJson,...headers},body:JSON.stringify({title,onlyIfUnset})})
+    expect((await rename(web,'Đi học')).status).toBe(200)
+    expect((await (await fetch(outfits,{headers:mobile})).json()).items[0].title).toBe('Đi học')
+    expect(await (await rename(mobile,'Tên cũ',true)).json()).toEqual({updated:false})
+    expect((await rename(mobile,'Đi làm')).status).toBe(200)
+    expect((await (await fetch(outfits,{headers:web})).json()).items[0].title).toBe('Đi làm')
+    const second = await fetch(baseUrl+'/api/auth/register',{method:'POST',headers:asJson,body:JSON.stringify({email:'other@example.com',displayName:'Other',password:'password-123'})})
+    expect((await read({Cookie:second.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ')})).itemIds).toEqual([])
+    expect((await rename({Cookie:second.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ')},'Tên người khác')).status).toBe(404)
+    expect((await fetch(path)).status).toBe(401)
+  })
+
+  it('serves an explicitly shared outfit pair to a guest and withdraws media with the link', async () => {
+    const user=(await (await fetch(baseUrl+'/api/auth/me',{headers:{Cookie:cookie}})).json()).user
+    const repo = new SqliteUserDataRepository(path.join(directory,'test.sqlite'))
+    const disk = new LocalImageStorage(path.join(directory,'uploads'))
+    const ids=['imported-1732894200001','20000000-0000-4000-8000-000000000002']
+    try {
+      for(const id of ids){
+        const key=await disk.save(await sharp({create:{width:10,height:12,channels:3,background:'white'}}).png().toBuffer(),'image/png')
+        repo.saveOutfit(user.id,{id,frontImageKey:key,frontImageUrl:disk.publicUrl(key),backImageKey:null,backImageUrl:null,garmentIds:[],createdAt:new Date().toISOString()})
+      }
+      repo.saveOutfit(user.id,{id:ids[1]!,frontImageKey:null,frontImageUrl:'/api/mock-images/front.svg?seed=0123456789ab',backImageKey:null,backImageUrl:null,garmentIds:[],createdAt:new Date().toISOString()})
+      const headers={...MUTATION,'Content-Type':'application/json',Cookie:cookie}
+      const owner=baseUrl+'/api/shared-polls'
+      expect((await fetch(owner)).status).toBe(401)
+      const create=(shareImages:boolean)=>fetch(owner,{method:'POST',headers,body:JSON.stringify({a:ids[0],b:ids[1],shareImages,blind:true})})
+      expect((await create(false)).status).toBe(400)
+      const created=await create(true)
+      expect(created.status).toBe(201)
+      const {slug}=await created.json()
+      const guestPath=baseUrl+'/api/public-polls/'+slug
+      const opened=await fetch(guestPath)
+      const guest=opened.headers.getSetCookie()[0]!.split(';')[0]!
+      expect((await opened.json()).totals).toBeNull()
+      const photo = await fetch(guestPath+'/image/A')
+      expect(photo.status).toBe(200)
+      expect(photo.headers.get('content-type')).toMatch(/^image\/(png|webp)$/)
+      expect((await sharp(Buffer.from(await photo.arrayBuffer())).metadata()).width).toBe(10)
+      const demo = await fetch(guestPath+'/image/B')
+      expect(demo.status).toBe(200)
+      expect(demo.headers.get('content-type')).toContain('image/svg+xml')
+      expect(await demo.text()).toContain('MOCK')
+      const vote=(choice:string)=>fetch(guestPath+'/vote',{method:'POST',headers:{...headers,Cookie:guest},body:JSON.stringify({choice})}).then(r=>r.json())
+      expect((await vote('A')).totals).toEqual({A:1,B:0})
+      expect((await vote('B')).totals).toEqual({A:0,B:1})
+      expect((await fetch(owner+'/'+slug,{method:'DELETE',headers})).status).toBe(204)
+      expect((await fetch(guestPath+'/image/A')).status).toBe(404)
+    } finally {repo.close()}
+  })
+
   afterEach(async () => {
     await new Promise<void>(resolve => server.close(() => resolve()))
     for (const close of closers) close()

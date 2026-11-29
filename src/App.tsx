@@ -408,7 +408,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate }: FittingRoomAppProps
   )
 }
 
-function App() {
+function AccountApp() {
   const [user, setUser] = useState<AuthUser | null | undefined>(undefined)
   const [startupError, setStartupError] = useState<string | null>(null)
 
@@ -429,7 +429,11 @@ function App() {
     return <><Suspense fallback={<PageFallback />}><AuthPage onAuthenticated={(authenticatedUser, portal) => { setStartupError(null); setUser(authenticatedUser); if(portal==='creator'){window.history.replaceState(null,'','/koc')} }} /></Suspense>{startupError && <div className="fixed inset-x-3 bottom-[max(1rem,env(safe-area-inset-bottom))] z-[120] rounded-xl bg-red-600 px-4 py-2 text-center text-xs text-white shadow-lg sm:left-1/2 sm:right-auto sm:-translate-x-1/2">{startupError}</div>}</>
   }
 
-  return <FittingRoomApp user={user} onLoggedOut={() => setUser(null)} onUserUpdate={(updated) => setUser(updated)} />
+  return <FittingRoomApp key={user.id} user={user} onLoggedOut={() => setUser(null)} onUserUpdate={(updated) => setUser(updated)} />
 }
 
-export default App
+const GuestPoll = lazy(() => import('./features/social/GuestPoll').then(m => ({default:m.GuestPoll})))
+export default function App() {
+  const match = /^\/p\/([a-f0-9-]{36})\/?$/i.exec(window.location.pathname)
+  return match ? <Suspense fallback={<PageFallback/>}><GuestPoll slug={match[1]}/></Suspense> : <AccountApp/>
+}

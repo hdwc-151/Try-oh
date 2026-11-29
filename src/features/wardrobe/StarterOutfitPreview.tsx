@@ -1,31 +1,55 @@
 import { OutfitScoreDetails } from './OutfitScoreDetails'
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { evaluateOutfit } from '../../plugins/outfit-rule-engine/engine'
 import { STARTER_CLOSET_ITEMS } from './starterClosetData'
 
+import { CITIES } from '../../../server/starter/cities'
 import { occasionGroups } from '../../plugins/outfit-rule-engine/occasions'
 import { nextStarterOutfit } from '../../plugins/outfit-rule-engine/nextStarterOutfit'
-import type { GarmentCategory } from '../../plugins/outfit-rule-engine/types'
+import type { GarmentCategory, WardrobeItem } from '../../plugins/outfit-rule-engine/types'
 
-const slots = ([
+const slotDefinitions = ([
   { category: 'top', label: 'Áo', required: true },
   { category: 'bottom', label: 'Quần hoặc váy', required: true },
   { category: 'outerwear', label: 'Áo khoác', required: false },
   { category: 'shoes', label: 'Giày', required: false },
   { category: 'accessory', label: 'Phụ kiện', required: false },
-] as const).map(slot => ({ ...slot, items: STARTER_CLOSET_ITEMS.filter(item => item.category === slot.category) }))
+] as const)
 
-export function StarterOutfitPreview() {
+export function StarterOutfitPreview({ catalog = STARTER_CLOSET_ITEMS }: { catalog?: WardrobeItem[] }) {
+  const slots = slotDefinitions.map(slot => ({ ...slot, items: catalog.filter(item => item.category === slot.category) }))
   const id = useId()
   const [selection, setSelection] = useState(() => slots.map(slot => slot.required ? slot.items[0].id : ''))
   const [locked, setLocked] = useState<Set<GarmentCategory>>(new Set())
   const [occasion, setOccasion] = useState('')
+  const [temperature, setTemperature] = useState('')
+  const [city, setCity] = useState('')
+  const [forecast, setForecast] = useState<{ city: string; temperature: number; asOf: string } | null>(null)
+  const [weatherError, setWeatherError] = useState('')
+  const [retry, setRetry] = useState(0)
+  useEffect(() => {
+    if (!city) return
+    const controller = new AbortController()
+    fetch('/api/weather/' + city, { signal: controller.signal }).then(async res => {
+      if (!res.ok) throw new Error()
+      const data = await res.json()
+      if (!controller.signal.aborted) setForecast({ city, temperature: data.temperature, asOf: data.asOf })
+    }).catch(() => { if (!controller.signal.aborted) setWeatherError('Chưa tải được dự báo.') })
+    return () => controller.abort()
+  }, [city, retry])
+  const degrees = temperature.trim() ? Number(temperature) : NaN
+  const hasTemperature = Number.isFinite(degrees) && degrees >= -60 && degrees <= 60
+  const cityLabel = CITIES.find(c => c.id === city)?.name
+  const weather = city
+    ? (forecast?.city === city ? { city: cityLabel, temperatureC: forecast.temperature } : undefined)
+    : (hasTemperature ? { temperatureC: degrees } : undefined)
   const [notice, setNotice] = useState('')
-  const outfit = STARTER_CLOSET_ITEMS.filter(item => selection.includes(item.id))
-  const result = evaluateOutfit(outfit, { occasion })
+  const outfit = catalog.filter(item => selection.includes(item.id))
+  const result = evaluateOutfit(outfit, { occasion, weather })
   return (
     <details className="mx-4 mb-3 rounded-xl border border-black/10 px-4 py-2">
       <summary className="cursor-pointer text-sm font-bold">Thử phối đồ mẫu</summary>
+      <div className="max-h-[min(55dvh,30rem)] overflow-y-auto pb-2 pr-1">
       <label className="mt-3 block text-sm">
         Nhu cầu mặc
         <select className="ml-2 rounded border p-1" value={occasion} onChange={event => {
@@ -40,6 +64,33 @@ export function StarterOutfitPreview() {
           ))}
         </select>
       </label>
+      <label className="mt-2 block text-sm">Thời tiết nơi mặc
+        <select className="ml-2 rounded border p-1" value={city} onChange={e => {
+          setCity(e.target.value); setForecast(null); setWeatherError('')
+        }}>
+          <option value="">Tự nhập</option>
+          {CITIES.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+      </label>
+      {city && <p className="mt-1 text-xs" role="status">
+        {weather && forecast ? <>{weather.temperatureC} °C · {new Date(forecast.asOf).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} · <a href="https://open-meteo.com/" className="underline">Open-Meteo</a></>
+          : weatherError ? <>{weatherError} <button type="button" onClick={() => { setWeatherError(''); setRetry(value => value + 1) }}>Thử lại</button></>
+          : 'Đang tải dự báo…'}
+      </p>}
+      {!city && <label className="mt-2 block text-sm">
+        Nhiệt độ nơi bạn mặc (°C)
+        <input type="number" min={-60} max={60} step="any" placeholder="Tùy chọn"
+          className="ml-2 w-24 rounded border p-1" value={temperature}
+          aria-invalid={Boolean(temperature) && !hasTemperature}
+          aria-describedby={temperature && !hasTemperature ? id + '-temperature-error' : undefined}
+          onChange={event => {
+            setTemperature(event.target.value)
+            setNotice('')
+          }} />
+      </label>}
+      {!city && temperature && !hasTemperature && (
+        <p id={id + '-temperature-error'} className="text-xs">Nhập nhiệt độ từ −60 đến 60 °C. Điểm hiện dùng mức mặc định.</p>
+      )}
       <div className="mt-3 grid grid-cols-2 gap-2">
         {slots.map((slot, index) => (
           <div key={slot.category}>
@@ -72,7 +123,7 @@ export function StarterOutfitPreview() {
       </div>
       <button type="button" className="mt-3 rounded-full border px-3 py-1 text-sm font-bold"
         onClick={() => {
-          const next = nextStarterOutfit(STARTER_CLOSET_ITEMS, outfit, locked, occasion)
+          const next = nextStarterOutfit(catalog, outfit, locked, occasion, weather)
           if (next) {
             setSelection(slots.map(slot => next.find(item => item.category === slot.category)?.id ?? ''))
             setNotice('')
@@ -95,7 +146,8 @@ export function StarterOutfitPreview() {
         <strong>Điểm phối tham khảo · {result.formattedScore}/100</strong>
         <br />{result.vetoReason || result.reason}
       </p>
-      <OutfitScoreDetails result={result} />
+      <OutfitScoreDetails result={result} temperatureC={weather?.temperatureC} city={cityLabel} />
+      </div>
     </details>
   )
 }

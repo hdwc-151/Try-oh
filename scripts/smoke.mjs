@@ -9,6 +9,7 @@ import { createServer } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 import { randomUUID } from 'node:crypto'
 import sharp from 'sharp'
+import Database from 'better-sqlite3'
 
 const socket = createServer()
 await new Promise(resolve => socket.listen(0, '127.0.0.1', resolve))
@@ -55,7 +56,7 @@ try {
   const uploadedPerson = await request('/api/person-image', { method: 'POST', body: person })
   assert.equal(uploadedPerson.status, 201, await uploadedPerson.text())
   const garment = new FormData()
-  garment.set('name', 'Smoke shirt')
+  garment.set('name', 'Áo sơ mi xanh')
   garment.set('category', 'tops')
   garment.set('frontOriginal', photo(), 'shirt.png')
   garment.set('frontProcessed', photo(), 'shirt-processed.png')
@@ -84,7 +85,33 @@ try {
   assert.equal((await request(firstBody.imageUrl)).status, 200)
   if (process.argv.includes('--browser')) {
     const { browserSmoke } = await import('./browser-smoke.mjs')
-    await browserSmoke(base, cookie, registered.user.id)
+    garment.set('name', 'Áo khoác nhẹ')
+    garment.set('category', 'outerwear')
+    const jacket = await request('/api/garments', { method: 'POST', body: garment })
+    assert.equal(jacket.status, 201)
+    const jacketData = await jacket.json()
+    const otherOutfit = await request('/api/generations/angles/front', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+      body: JSON.stringify({ garmentIds: [garmentData.id, jacketData.id], privacyConfirmed: true }),
+    })
+    assert.equal(otherOutfit.status, 200)
+    assert.notEqual((await otherOutfit.json()).imageUrl, firstBody.imageUrl)
+    const roles = []
+    // These accounts and their roles exist only in the temporary smoke database.
+    const fixtures = new Database(path.join(directory, 'fitting-room.sqlite'), { fileMustExist: true })
+    try {
+      for (const role of ['koc', 'admin']) {
+        const account = await request('/api/auth/register', {
+          method: 'POST', headers: { Cookie: '', 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: role+'@smoke.invalid', displayName: 'Smoke '+role, password: 'smoke-password-123' }),
+        })
+        const data = await account.json()
+        assert.equal(account.status, 201, JSON.stringify(data))
+        assert.equal(fixtures.prepare('UPDATE users SET role=? WHERE id=?').run(role, data.user.id).changes, 1)
+        roles.push({ role, id: data.user.id, cookie: account.headers.getSetCookie().map(v => v.split(';')[0]).join('; ') })
+      }
+    } finally { fixtures.close() }
+    await browserSmoke(base, cookie, registered.user.id, roles)
   }
   const removed = await request('/api/auth/account', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmation: 'DELETE' }) })
   assert.equal(removed.status, 204, await removed.text())

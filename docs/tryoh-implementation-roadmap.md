@@ -24,7 +24,7 @@ Tài liệu này chuyển đặc tả sản phẩm thành phạm vi kỹ thuật
 
 - Kiểm thử end-to-end trên điện thoại cho onboarding, upload, thử đồ, bình chọn và đặt lại mật khẩu.
 - Đồng bộ cài đặt theme/onboarding trên nhiều thiết bị nếu sản phẩm yêu cầu; hiện trạng thái giao diện được lưu trên thiết bị, còn hồ sơ và quyền riêng tư lưu ở máy chủ.
-- Chạy migration 007–009 trên Supabase trước khi deploy bản hiện tại.
+- Đối chiếu lịch sử migration của Supabase staging và chạy toàn bộ file còn thiếu bằng `npm run db:migrate` trước khi triển khai phiên bản này.
 - Google Play Billing / App Store in-app purchase trước khi đưa app mobile lên cửa hàng.
 - Theo dõi lỗi không chứa ảnh, token hoặc thông tin nhạy cảm.
 
@@ -58,3 +58,5 @@ Khi các quyết định trên có chủ sở hữu và tiêu chí chấp nhận
 - Dữ liệu tồn tại sau redeploy và có quy trình sao lưu/khôi phục.
 - Responsive từ 320 px, điều khiển bàn phím, focus rõ và thông báo trạng thái cho trình đọc màn hình.
 - Build, kiểm thử đơn vị, kiểm thử tích hợp và smoke test production đều đạt.
+
+[Hành vi đã tích hợp theo vai trò, phạm vi đồng bộ và ba thử nghiệm sản phẩm tiếp theo](TAI_KHOAN_VA_LO_TRINH.md).

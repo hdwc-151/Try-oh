@@ -56,3 +56,14 @@ Các biên nhận được dọn theo retention 7 ngày; xoá tài khoản xoá 
 4. Với thay đổi lớn, ưu tiên migration cộng thêm trường/bảng, deploy code tương thích rồi mới dọn schema cũ ở release sau.
 
 Không tự rollback dữ liệu bằng cách xoá bảng hoặc chạy lại migration lịch sử. Khôi phục từ backup chỉ sau khi đối chiếu các giao dịch phát sinh sau thời điểm backup.
+
+## Phần bổ sung của Try-oh
+
+| Migration | Thay đổi | Tương thích |
+|---|---|---|
+| 022 | Tủ mẫu theo chủ sở hữu và số phiên bản | Tài khoản cũ bắt đầu ở phiên bản 0. Lần lưu đầu ghi lựa chọn riêng. |
+| 023 | Mốc đọc lịch sử theo từng chiều của quan hệ bạn bè | Quan hệ cũ có mốc trống, giữ quyền cũ. Quan hệ mới ghi mốc khi chấp nhận. |
+| 024 | Liên kết hai ảnh và phiếu khách | Có hạn, có thể thu hồi, kiểm quyền chủ ảnh ở truy vấn tạo liên kết. |
+| 025 | Tên cho bộ đã lưu | Tên thiết bị cũ chỉ được nhập khi cột chưa từng có giá trị. Xóa tên có chủ ý lưu chuỗi trống. |
+
+Kiểm tra lịch sử migration trước khi dùng cơ sở dữ liệu từ một checkout Fitsy khác. Hai dự án đã sử dụng một số số hiệu cho các schema khác nhau. Chạy `npm run db:status` với kết nối staging của đúng dự án, sau đó chạy `npm run db:migrate` và kiểm lại trạng thái trước khi đổi phiên bản API.

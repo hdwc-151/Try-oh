@@ -41,6 +41,7 @@ export function ProfileScreen() {
   const queryClient = useQueryClient();
   const [viewerOpen, setViewerOpen] = useState(false);
   const [tab, setTab] = useState<ProfileTab>('posts');
+  const accountRole = useQuery({queryKey:['account-role',auth.user?.id], queryFn:()=>apiRequest<{user:{role:string}}>('/api/auth/me')})
   const plans = useQuery({ queryKey: ['plans'], queryFn: () => apiRequest<PlanSnapshot>('/api/plans') });
   const social = useQuery({ queryKey: ['social'], queryFn: () => apiRequest<SocialSnapshot>('/api/social') });
   const outfits = useInfiniteQuery({
@@ -163,6 +164,7 @@ export function ProfileScreen() {
     </Animated.View>
 
     <View style={{ marginTop: spacing.md, marginBottom: spacing.sm }}>
+      {['admin','moderator','koc'].includes(accountRole.data?.user.role ?? '') && <AppButton variant="secondary" title={accountRole.data?.user.role === 'koc' ? 'Studio KOC/KOL' : 'Không gian quản trị'} onPress={() => router.push('/role-workspace')}/>}
       <UnderlineTabs options={profileTabs} value={tab} onChange={setTab}/>
     </View>
 

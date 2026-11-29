@@ -29,6 +29,7 @@ export type PersonImage = {
 export type TryOnResult = { angle: 'front' | 'back'; imageUrl: string; createdAt: string };
 export type CreditStatus = { remaining: number | null; limit: number; unlimited: boolean };
 export type SavedOutfit = {
+  title?: string
   id: string;
   frontImageUrl: string;
   backImageUrl: string | null;

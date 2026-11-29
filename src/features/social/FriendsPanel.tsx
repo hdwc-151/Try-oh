@@ -27,6 +27,7 @@ function PersonRow({ person, action }: { person: SocialPerson; action: React.Rea
 }
 
 export function FriendsPanel({ data, tab, act, onProfile }: { data: SocialSnapshot; tab: string; act: Act; onProfile: (id: string) => void }) {
+  const [sharePast15d,setSharePast15d] = useState(false)
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<SocialPerson[]>([])
   const [error, setError] = useState('')
@@ -96,7 +97,7 @@ export function FriendsPanel({ data, tab, act, onProfile }: { data: SocialSnapsh
     const incoming = data.incoming.find(request => request.from.id === person.id)
     if (incoming) {
       return (
-        <button onClick={() => void act('request-response', { id: incoming.id, decision: 'accept' })} className={btnPrimary}>
+        <button onClick={() => void act('request-response', { id: incoming.id, decision: 'accept', sharePast15d })} className={btnPrimary}>
           <Check size={12} /> Chấp nhận
         </button>
       )
@@ -105,7 +106,7 @@ export function FriendsPanel({ data, tab, act, onProfile }: { data: SocialSnapsh
       return <span className={btnBase + ' bg-sage-50 text-sage-800'}><Check size={12} /> Đã gửi</span>
     }
     return (
-      <button onClick={() => void act('request', { targetId: person.id })} className={btnPrimary}>
+      <button onClick={() => void act('request', { sharePast15d, targetId: person.id })} className={btnPrimary}>
         <UserPlus size={12} /> Kết bạn
       </button>
     )
@@ -116,7 +117,7 @@ export function FriendsPanel({ data, tab, act, onProfile }: { data: SocialSnapsh
       let value = code.trim()
       if (value.includes('?')) value = new URL(value).searchParams.get('invite') ?? value
       const person = await socialApi.invite(value)
-      await act('request', { targetId: person.id, inviteCode: value })
+      await act('request', { sharePast15d, targetId: person.id, inviteCode: value })
       setError('')
     } catch (e) { setError(String(e)) }
   }
@@ -128,6 +129,10 @@ export function FriendsPanel({ data, tab, act, onProfile }: { data: SocialSnapsh
 
   return (
     <div className="flex flex-col gap-4">
+      {['friends','requests','invite'].includes(tab) && <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" checked={sharePast15d} onChange={e => setSharePast15d(e.target.checked)} />
+        Cho bạn mới xem bài dành cho bạn bè trong 15 ngày trước khi kết bạn
+      </label>}
       {error && (
         <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">{error}</div>
       )}
@@ -234,7 +239,7 @@ export function FriendsPanel({ data, tab, act, onProfile }: { data: SocialSnapsh
               : data.incoming.map(r => (
                   <PersonRow key={r.id} person={r.from} action={
                     <div className="flex gap-1.5">
-                      <button onClick={() => void act('request-response', { id: r.id, decision: 'accept' })} className={btnPrimary}><Check size={12} />Chấp nhận</button>
+                      <button onClick={() => void act('request-response', { id: r.id, decision: 'accept', sharePast15d })} className={btnPrimary}><Check size={12} />Chấp nhận</button>
                       <button onClick={() => void act('request-response', { id: r.id, decision: 'decline' })} className={btnGhost}>Từ chối</button>
                     </div>
                   } />

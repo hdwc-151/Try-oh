@@ -1,3 +1,5 @@
+import { apiRequest } from './api-client';
+
 export type City = { id: string; name: string; latitude: number; longitude: number };
 
 export const CITIES: City[] = [
@@ -33,26 +35,6 @@ export function describeWeather(code: number): { text: string; emoji: string } {
   return { text: 'Thay đổi', emoji: '🌥️' };
 }
 
-/** Open-Meteo: miễn phí, không cần khoá, gọi thẳng từ app (không qua máy chủ Try-oh). */
-export async function fetchWeather(city: City, signal?: AbortSignal): Promise<WeatherNow> {
-  const url = 'https://api.open-meteo.com/v1/forecast'
-    + `?latitude=${city.latitude}&longitude=${city.longitude}`
-    + '&current=temperature_2m,apparent_temperature,weather_code,precipitation'
-    + '&daily=temperature_2m_max,precipitation_probability_max&forecast_days=1&timezone=Asia%2FBangkok';
-  const response = await fetch(url, { signal });
-  if (!response.ok) throw new Error('Không tải được thời tiết.');
-  const body = await response.json() as {
-    current?: { temperature_2m?: number; apparent_temperature?: number; weather_code?: number; precipitation?: number };
-    daily?: { temperature_2m_max?: number[]; precipitation_probability_max?: (number | null)[] };
-  };
-  const current = body.current ?? {};
-  const code = current.weather_code ?? 0;
-  return {
-    temperature: current.temperature_2m ?? 0,
-    feelsLike: current.apparent_temperature ?? current.temperature_2m ?? 0,
-    maxTemperature: body.daily?.temperature_2m_max?.[0] ?? current.temperature_2m ?? 0,
-    rainChance: body.daily?.precipitation_probability_max?.[0] ?? 0,
-    raining: (current.precipitation ?? 0) > 0 || (code >= 51 && code <= 82) || code >= 95,
-    code,
-  };
+export function fetchWeather(city: City, signal?: AbortSignal): Promise<WeatherNow> {
+  return apiRequest('/api/weather/' + encodeURIComponent(city.id), { signal })
 }

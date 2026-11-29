@@ -58,6 +58,7 @@ export default function PollsRoute() {
       style={{ backgroundColor: colors.background }}
       refreshControl={<RefreshControl refreshing={social.isRefetching} onRefresh={() => void social.refetch()}/>}
       contentContainerStyle={{ padding: spacing.md, gap: spacing.lg, paddingBottom: spacing.xxl }}>
+      <AppButton title="Chia sẻ bình chọn A/B" variant="secondary" onPress={()=>router.push('/share-poll')}/>
       {current
         ? <View style={{ gap: spacing.sm }}>
             <AppText variant="caption" style={{ textAlign: 'center' }}>{toVote.length} bình chọn đang chờ · quẹt phải để chọn, quẹt trái để xem bộ khác</AppText>

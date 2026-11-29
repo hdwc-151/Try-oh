@@ -73,3 +73,9 @@ Use Render for web/API, Supabase for Auth and PostgreSQL, and private Supabase S
 | `.github/workflows/`, `docs/` | CI, deployment, mobile release and operations |
 
 The upstream sync adds background preservation, wardrobe analytics, outfit comparison, share cards, friend QR codes, polls and profile visibility. See [database notes](docs/DATABASE.md), [AI optimization](docs/AI_OPTIMIZATION.md) and [upstream attribution](UPSTREAM.md).
+
+## Cross-device wardrobe and role workspaces
+
+Sign in to the same account on web and mobile to access your saved outfits, their titles and your starter closet. Choose items, lock a piece and compare suggestions for an occasion and temperature. The shared rule engine explains the score. Owners can choose two saved front photos for a revocable 24-hour guest poll. On the web, creators use `/koc` and staff use `/admin`. Mobile Profile opens the appropriate workspace. Advanced moderation and user management open in the browser, which has its own sign-in session.
+
+[Account, permissions and development roadmap (Vietnamese)](docs/TAI_KHOAN_VA_LO_TRINH.md).

@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { ActivityIndicator, Pressable, RefreshControl, TextInput, View } from 'react-native';
+import { Switch, ActivityIndicator, Pressable, RefreshControl, TextInput, View } from 'react-native';
 import { useState } from 'react';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
@@ -26,6 +26,7 @@ export function FriendsScreen() {
   const brand = useBrandColors();
   const queryClient = useQueryClient();
   const { session } = useAuth();
+  const [sharePast15d,setSharePast15d] = useState(false)
   const [search, setSearch] = useState('');
   const typedSearch = search.replace(/^@/, '').trim();
   // Chờ người dùng ngừng gõ rồi mới gọi máy chủ, thay vì một request cho mỗi ký tự.
@@ -49,7 +50,7 @@ export function FriendsScreen() {
     mutationFn: ({ action: actionName, body }: SocialAction) => apiRequest<SocialSnapshot>('/api/social/' + actionName, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ ...body, sharePast15d }),
     }),
     onSuccess: (snapshot) => {
       queryClient.setQueryData(['social'], snapshot);
@@ -96,6 +97,10 @@ export function FriendsScreen() {
       keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} tintColor={brand.primary}/>}
       contentContainerStyle={{ padding: spacing.md, paddingBottom: spacing.xxl, gap: spacing.md }}>
+      <View style={{flexDirection:'row',alignItems:'center',gap:spacing.sm}}>
+        <AppText style={{flex:1}}>Cho bạn mới xem bài dành cho bạn bè trong 15 ngày trước khi kết bạn</AppText>
+        <Switch accessibilityLabel="Chia sẻ lịch sử 15 ngày" value={sharePast15d} onValueChange={setSharePast15d}/>
+      </View>
       <Section title="Tìm bạn bè">
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
           <TextInput

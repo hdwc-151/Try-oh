@@ -32,7 +32,7 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
   const refreshHistory = useCallback(async () => {
     setHistoryError(null)
     try {
-      const raw = await tryOnApi.listOutfits()
+      const raw = await tryOnApi.listOutfits({ force: true })
       setHistory(applyOutfitCustomizations(raw))
     } catch (error) {
       setHistoryError(error instanceof Error ? error.message : 'Không thể tải Bộ đồ của tôi.')
@@ -60,6 +60,13 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
       })
       .finally(() => setIsHistoryLoading(false))
   }, [enabled])
+
+  useEffect(() => {
+    if (!enabled) return
+    const onFocus = () => { void refreshHistory() }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [enabled, refreshHistory])
 
   const runAngle = useCallback(async (angle: TryOnAngle, ids: string[]) => {
     setStates((current) => ({

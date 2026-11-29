@@ -58,6 +58,7 @@ export function WeatherCard({ garments, maxItems, onApply }: { garments: Garment
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
       <AppText style={{ fontSize: 34 }}>{look?.emoji ?? '🌤️'}</AppText>
       <View style={{ flex: 1, gap: 2 }}>
+        {weather.data && <AppText variant="caption">Dữ liệu Open-Meteo</AppText>}
         <AppText variant="caption" style={{ color: brand.accent, fontWeight: '800', letterSpacing: 0.6 }}>HÔM NAY MẶC GÌ?</AppText>
         {weather.data
           ? <AppText variant="headline">{Math.round(weather.data.temperature)}°C · {look?.text}{weather.data.rainChance >= 30 ? ` · mưa ${weather.data.rainChance}%` : ''}</AppText>

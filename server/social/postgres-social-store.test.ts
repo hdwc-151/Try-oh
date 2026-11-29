@@ -37,7 +37,31 @@ describe('PostgresSocialStore', () => {
     return (await social.act(U.alice, 'poll-create', { outfitIds: [OUTFIT.one, OUTFIT.two], recipientIds: [U.bob, U.carol], hours: 1, title: 'Chọn giúp mình' })).polls[0]!
   }
 
-  it('requires invite codes for unknown ages and protects private profile data', async () => {
+    it('applies directional history to feeds, profiles and media of a new friend',async()=>{
+    const alice=U.alice,bob=U.bob
+    const now=Date.now(), day=86400000
+    const clock=vi.spyOn(Date,'now')
+    try {
+      const post=(user:string,key:string)=>social.act(user,'post-create',{visibility:'friends',caption:key,imageUrls:['/uploads/'+key]})
+      clock.mockReturnValue(now-16*day)
+      await post(alice,'old.png')
+      clock.mockReturnValue(now-15*day)
+      await post(alice,'edge.png');await post(bob,'other.png')
+      clock.mockReturnValue(now)
+      const code=(await social.snapshot(bob)).me.inviteCode
+      await social.act(alice,'request',{targetId:bob,inviteCode:code,sharePast15d:true})
+      const req=(await social.snapshot(bob)).incoming[0]!
+      await social.act(bob,'request-response',{id:req.id,decision:'accept'})
+      expect((await social.snapshot(bob)).posts.map(p=>p.caption)).toContain('edge.png')
+      expect((await social.profile(bob,alice)).posts.map(p=>p.caption)).not.toContain('old.png')
+      expect(await social.canReadImage(bob,'old.png')).toBe(false)
+      expect(await social.canReadImage(bob,'edge.png')).toBe(true)
+      expect(await social.canReadImage(alice,'other.png')).toBe(false)
+      await social.act(bob,'unfriend',{targetId:alice})
+      expect(await social.canReadImage(bob,'edge.png')).toBe(false)
+    } finally {clock.mockRestore()}
+  })
+it('requires invite codes for unknown ages and protects private profile data', async () => {
     expect((await social.snapshot(U.alice)).me.defaultVisibility).toBe('private')
     await expect(social.act(U.bob, 'request', { targetId: U.alice })).rejects.toThrow()
     await connect('alice', 'bob')

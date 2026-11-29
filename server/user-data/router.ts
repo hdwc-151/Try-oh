@@ -1,3 +1,6 @@
+import { CITIES } from '../starter/cities.js'
+import { createWeatherReader } from '../starter/weather.js'
+import { closetOptions, preview, validCloset } from '../starter/closet.js'
 import { Router } from 'express'
 import sharp from 'sharp'
 import type { PersonImageRecord, PersonImageResponse } from './person-image.js'
@@ -37,6 +40,35 @@ export function createUserDataRouter(
   cleanup: StorageCleanup = new ImmediateStorageCleanup(images),
 ) {
   const router = Router()
+
+  const readWeather = createWeatherReader()
+  router.get('/weather/:city', async (req, res) => {
+    const city = CITIES.find(c => c.id === req.params.city)
+    if (!city) { res.status(404).json({ message: 'Thành phố chưa được hỗ trợ.' }); return }
+    try { res.json(await readWeather(city)) }
+    catch { res.status(503).json({ message: 'Chưa tải được dự báo. Bạn có thể nhập nhiệt độ.' }) }
+  })
+  router.get('/starter-closet', async (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store')
+    res.json(closetOptions(await repository.getStarterCloset(req.authUser.id)))
+  })
+  router.put('/starter-closet', async (req, res) => {
+    const { itemIds, revision } = req.body ?? {}
+    if (!validCloset(itemIds) || !Number.isSafeInteger(revision) || revision < 0) {
+      res.status(400).json({ message: 'Chọn ít nhất 4 món, gồm ít nhất một áo và một quần hoặc váy.' })
+      return
+    }
+    if (!await repository.saveStarterCloset(req.authUser.id, itemIds, revision)) {
+      res.status(409).json({ message: 'Tủ vừa được cập nhật trên thiết bị khác. Hãy tải lại lựa chọn.' })
+      return
+    }
+    res.json(closetOptions({ itemIds, revision: revision + 1 }))
+  })
+  router.post('/starter-closet/preview', async (req, res) => {
+    const result = preview(await repository.getStarterCloset(req.authUser.id), req.body ?? {})
+    if (!result) { res.status(400).json({ message: 'Bộ đồ không khớp với các món trong tủ hiện tại.' }); return }
+    res.json(result)
+  })
 
   router.get('/person-image', async (request, response, next) => {
     try {
