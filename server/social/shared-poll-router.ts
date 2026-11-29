@@ -1,4 +1,5 @@
 import { isSavedOutfitId } from '../user-data/saved-outfit.js'
+import { renderMockImage } from '../providers/mock-images-router.js'
 import { reactions } from './poll-reactions.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { Router, type Request, type Response } from 'express'
@@ -34,9 +35,13 @@ export function publicPollReader(store: SharedPollStore, images: ImageStorage, s
   router.get('/:slug/image/:choice',async(req,res)=>{
     const choice=req.params.choice
     if(choice!=='A' && choice!=='B'){res.sendStatus(404);return}
-    const key=await store.image(String(req.params.slug),choice)
-    if(!key){res.sendStatus(404);return}
-    const image=await images.read(key)
+    const media = await store.image(String(req.params.slug), choice)
+    if (!media) { res.sendStatus(404); return }
+    if (media.kind === 'demo') {
+      res.set('Content-Security-Policy', "default-src 'none'; sandbox").type('image/svg+xml').send(renderMockImage('front', media.seed))
+      return
+    }
+    const image = await images.read(media.key)
     if(!['image/webp','image/jpeg','image/png'].includes(image.mimeType)){res.sendStatus(404);return}
     res.type(image.mimeType).send(image.buffer)
   })

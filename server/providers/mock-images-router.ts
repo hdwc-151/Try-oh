@@ -23,6 +23,18 @@ const silhouette = (angle: TryOnAngle, color: string) => {
   `
 }
 
+export function renderMockImage(angle: TryOnAngle, seed: string) {
+  if (!/^[a-f0-9]{12}$/.test(seed)) throw new Error('Invalid mock image seed')
+  const color = `#${seed.slice(0, 6)}`
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="720" height="900" viewBox="0 0 360 720">
+        <rect width="360" height="720" fill="#e9e8e5"/>
+        <text x="24" y="38" fill="#26302b" font-family="Arial, sans-serif" font-size="14" font-weight="700">MOCK · ${angleLabels[angle]}</text>
+        <text x="336" y="38" text-anchor="end" fill="#777f7a" font-family="Arial, sans-serif" font-size="10">NOT AI OUTPUT</text>
+        ${silhouette(angle, color)}
+        <text x="180" y="704" text-anchor="middle" fill="#777f7a" font-family="Arial, sans-serif" font-size="10">Ảnh giả để kiểm thử giao diện</text>
+      </svg>`
+}
+
 export function createMockImageRouter() {
   const router = Router()
   router.get('/:angle.svg', (request, response) => {
@@ -32,17 +44,7 @@ export function createMockImageRouter() {
       response.status(400).send('Invalid mock image request')
       return
     }
-    const color = `#${seed.slice(0, 6)}`
-    response
-      .type('image/svg+xml')
-      .set('Cache-Control', 'public, max-age=3600')
-      .send(`<svg xmlns="http://www.w3.org/2000/svg" width="720" height="900" viewBox="0 0 360 720">
-        <rect width="360" height="720" fill="#e9e8e5"/>
-        <text x="24" y="38" fill="#26302b" font-family="Arial, sans-serif" font-size="14" font-weight="700">MOCK · ${angleLabels[angle]}</text>
-        <text x="336" y="38" text-anchor="end" fill="#777f7a" font-family="Arial, sans-serif" font-size="10">NOT AI OUTPUT</text>
-        ${silhouette(angle, color)}
-        <text x="180" y="704" text-anchor="middle" fill="#777f7a" font-family="Arial, sans-serif" font-size="10">Ảnh giả để kiểm thử giao diện</text>
-      </svg>`)
+    response.type('image/svg+xml').set('Cache-Control', 'public, max-age=3600').send(renderMockImage(angle, seed))
   })
   return router
 }

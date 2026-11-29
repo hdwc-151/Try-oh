@@ -47,13 +47,19 @@ export async function browserSmoke(base, cookie, userId, roles) {
     await page.getByText('Chia sẻ bình chọn A/B', { exact: true }).click()
     for (const n of [1,2]) await page.getByRole('button', { name: 'Chọn outfit ' + n, exact: true }).click()
     await page.getByRole('checkbox', { name: /Cho bất kỳ ai/ }).check()
-    await page.getByRole('button', { name: 'Tạo liên kết' }).click()
+    const [created] = await Promise.all([
+      page.waitForResponse(response => new URL(response.url()).pathname === '/api/shared-polls' && response.request().method() === 'POST'),
+      page.getByRole('button', { name: 'Tạo liên kết' }).click(),
+    ])
+    assert.equal(created.status(), 201, await created.text())
     const link = page.getByRole('link', { name: /Bình chọn ·/ })
     await link.waitFor()
     const guest = await browser.newContext({ viewport: { width: 390, height: 844 } })
     const ballot = await guest.newPage()
     ballot.on('pageerror', error => errors.push(error.message))
     await ballot.goto(new URL(await link.getAttribute('href'), base).href)
+    await ballot.getByRole('img', { name: 'Outfit A' }).waitFor()
+    await ballot.waitForFunction(() => [...document.querySelectorAll('main img')].filter(img => img.complete && img.naturalWidth > 0).length === 2)
     await ballot.getByRole('button', { name: /Bộ A/ }).click()
     await ballot.getByText(/Đã ghi nhận bộ A/).waitFor()
     await ballot.getByLabel('Góp ý thêm').selectOption('fit')

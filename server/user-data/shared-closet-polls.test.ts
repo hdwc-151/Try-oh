@@ -37,7 +37,7 @@ it('shows only the selected photos until expiry and replaces a guest vote atomic
   expect(await store.create(other,...ids,1,true)).toBeNull()
   expect(await store.create(owner,'imported-1710000000000',ids[1],1,true)).toBeNull()
   const {slug}= (await store.create(owner,...ids,1,true))!
-  expect(await store.image(slug,'A')).toBe(ids[0]+'.png')
+  expect(await store.image(slug,'A')).toEqual({kind:'stored',key:ids[0]+'.png'})
   expect((await store.get(slug,'guest'))?.totals).toBeNull()
   await Promise.all([store.vote(slug,'guest','A'),store.vote(slug,'guest','A')])
   await store.vote(slug,'guest','A','fire')
@@ -53,7 +53,12 @@ it('shows only the selected photos until expiry and replaces a guest vote atomic
   expect((await store.get(slug,'late'))?.totals).toEqual({A:0,B:1})
   expect(await store.revoke(owner,slug)).toBe(true)
   expect(await store.get(slug,'guest')).toBeNull()
+  const update = 'UPDATE saved_outfits SET front_image_key=NULL,front_image_url=$2 WHERE id=$1'
+  await db.db.query(update,[ids[0],'https://example.invalid/remote.png'])
+  expect(await store.create(owner,...ids,1,true)).toBeNull()
+  await db.db.query(update,[ids[0],'/api/mock-images/front.svg?seed=abcdef123456'])
   const second=(await store.create(owner,...ids,1,true))!
+  expect(await store.image(second.slug,'A')).toEqual({kind:'demo',seed:'abcdef123456'})
   await repo.deleteSavedOutfit(owner,ids[0])
   expect(await store.get(second.slug,'guest')).toBeNull()
 })

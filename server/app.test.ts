@@ -112,6 +112,7 @@ describe('HTTP API', () => {
         const key=await disk.save(await sharp({create:{width:10,height:12,channels:3,background:'white'}}).png().toBuffer(),'image/png')
         repo.saveOutfit(user.id,{id,frontImageKey:key,frontImageUrl:disk.publicUrl(key),backImageKey:null,backImageUrl:null,garmentIds:[],createdAt:new Date().toISOString()})
       }
+      repo.saveOutfit(user.id,{id:ids[1]!,frontImageKey:null,frontImageUrl:'/api/mock-images/front.svg?seed=0123456789ab',backImageKey:null,backImageUrl:null,garmentIds:[],createdAt:new Date().toISOString()})
       const headers={...MUTATION,'Content-Type':'application/json',Cookie:cookie}
       const owner=baseUrl+'/api/shared-polls'
       expect((await fetch(owner)).status).toBe(401)
@@ -128,6 +129,10 @@ describe('HTTP API', () => {
       expect(photo.status).toBe(200)
       expect(photo.headers.get('content-type')).toMatch(/^image\/(png|webp)$/)
       expect((await sharp(Buffer.from(await photo.arrayBuffer())).metadata()).width).toBe(10)
+      const demo = await fetch(guestPath+'/image/B')
+      expect(demo.status).toBe(200)
+      expect(demo.headers.get('content-type')).toContain('image/svg+xml')
+      expect(await demo.text()).toContain('MOCK')
       const vote=(choice:string)=>fetch(guestPath+'/vote',{method:'POST',headers:{...headers,Cookie:guest},body:JSON.stringify({choice})}).then(r=>r.json())
       expect((await vote('A')).totals).toEqual({A:1,B:0})
       expect((await vote('B')).totals).toEqual({A:0,B:1})
