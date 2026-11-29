@@ -21,7 +21,7 @@ export function KocStudioPage({ user, onNavigate }: { user: AuthUser; onNavigate
   const act = async (action:string, body:Record<string,unknown>, busyKey='') => { setBusyId(busyKey);setError('');try{setData(await socialApi.act(action,body));return true}catch(cause){setError(cause instanceof Error?cause.message:'Thao tác thất bại.');return false}finally{setBusyId('')} }
   const creatorPosts = data?.creatorFeed.filter(post=>post.owner.id===user.id) ?? []
   const creatorPolls = data?.polls.filter(poll=>poll.owner.id===user.id || (poll.owner.creator && data.followingIds.includes(poll.owner.id))) ?? []
-  const followers = data?.creators.find(item=>item.person.id===user.id)?.followerCount ?? 0
+  const followers = data?.followerCount ?? 0
 
   return <main className="mx-auto w-full max-w-[1120px] px-3 py-5 sm:px-6 sm:py-8">
     <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
