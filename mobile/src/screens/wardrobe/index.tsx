@@ -132,6 +132,22 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
     enabled: mode === 'outfits',
   });
 
+  useEffect(() => {
+    let active=true
+    async function migrate() {
+      let changed=false
+      for(const o of outfitItems) {
+        const title=outfitTitles.data?.[o.id]?.trim().slice(0,60)
+        if(!active || !title || o.title !== undefined) continue
+        const reply=await apiRequest<{updated:boolean}>('/api/generations/outfits/'+o.id+'/title',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({title,onlyIfUnset:true})})
+        changed ||= reply.updated
+      }
+      if(active && changed) void queryClient.invalidateQueries({queryKey:['saved-outfits']})
+    }
+    void migrate().catch(()=>{})
+    return ()=>{active=false}
+  },[outfitItems,outfitTitles.data,queryClient])
+
   // Món đồ của lần tách đang chờ đã về: dọn trạng thái chờ và báo cho người dùng.
   const pendingBase = pendingExtract.data?.baseTotal;
   useEffect(() => {
@@ -274,6 +290,7 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
               </Animated.View>
             : <AppButton title="Thêm món đồ từ ảnh" icon="sparkles" disabled={remainingSlots === 0} onPress={() => void pickImage()}/>)}
           {mode === 'garments' && !extracting && remainingSlots === 0 && <AppText variant="caption">Tủ đồ đã đầy theo gói hiện tại. Xoá bớt món hoặc nâng gói để thêm.</AppText>}
+          {mode === 'garments' && <InsightTeaser icon="sparkles" title="Tủ đồ mẫu" text="Chọn các món bạn có và thử phối theo dịp mặc" onPress={() => router.push('/starter-closet')}/>}
           {mode === 'garments' && currentCount >= 3 && <InsightTeaser icon="sparkles" title="Tủ đồ của bạn nói gì?" text="Màu chủ đạo, món phối nhiều nhất, món đang ngủ quên" onPress={() => router.push('/wardrobe-insights')}/>}
           {mode === 'outfits' && currentCount >= 2 && <InsightTeaser icon="people" title="Tạo bình chọn" onPress={() => router.push('/poll-create')}/>}
 
@@ -339,7 +356,7 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
               <OutfitAngles compact front={entry.item.frontImageUrl} back={entry.item.backImageUrl}/>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.xs, paddingBottom: spacing.xs }}>
                 <View style={{ flex: 1, gap: 2 }}>
-                  <AppText variant="headline" numberOfLines={1}>{outfitTitles.data?.[entry.item.id] ?? (entry.item.backImageUrl ? 'Outfit hai góc' : 'Outfit góc trước')}</AppText>
+                  <AppText variant="headline" numberOfLines={1}>{(entry.item.title ?? outfitTitles.data?.[entry.item.id]) || (entry.item.backImageUrl ? 'Outfit hai góc' : 'Outfit góc trước')}</AppText>
                   <AppText variant="caption" numberOfLines={1}>
                     {entry.item.garmentIds.length} món · {new Date(entry.item.createdAt).toLocaleDateString('vi-VN')}
                     {social.data ? ' · ' + visibilityLabel(policies.find((policy) => policy.outfitId === entry.item.id)?.visibility ?? social.data.me.defaultVisibility) : ''}
@@ -376,7 +393,7 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
         key={outfitSheet.item.id}
         outfit={outfitSheet.item}
         visible={outfitSheet.visible}
-        title={outfitTitles.data?.[outfitSheet.item.id] ?? ''}
+        title={outfitSheet.item.title ?? outfitTitles.data?.[outfitSheet.item.id] ?? ''}
         policy={policies.find((policy) => policy.outfitId === outfitSheet.item?.id)}
         social={social.data}
         onClose={outfitSheet.hide}
@@ -533,7 +550,9 @@ function OutfitEditor({ outfit, visible, title: initialTitle, policy, social, on
         });
         queryClient.setQueryData(['social'], snapshot);
       }
-      await writeOutfitTitle(outfit.id, title);
+      await apiRequest('/api/generations/outfits/'+outfit.id+'/title',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:title.trim()})})
+      await writeOutfitTitle(outfit.id, title).catch(()=>{});
+      void queryClient.invalidateQueries({queryKey:['saved-outfits']})
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['outfit-titles'] });

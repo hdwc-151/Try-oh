@@ -61,6 +61,13 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
       .finally(() => setIsHistoryLoading(false))
   }, [enabled])
 
+  useEffect(() => {
+    if (!enabled) return
+    const onFocus = () => { void refreshHistory() }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [enabled, refreshHistory])
+
   const runAngle = useCallback(async (angle: TryOnAngle, ids: string[]) => {
     setStates((current) => ({
       ...current,
