@@ -12,6 +12,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { authApi, type SocialProvider, type SocialProviders } from '../../services/auth-api'
 import type { AuthUser } from '../../types/auth'
 import { BrandLogo } from '../../shared/components/BrandMark'
+import { appViewPaths, resolveAppView } from '../../navigation'
 
 type AuthMode = 'login' | 'register' | 'forgot' | 'reset'
 
@@ -116,7 +117,8 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
   const continueWith = (provider: SocialProvider) => {
     setError(null)
     setRedirectingTo(provider)
-    authApi.startSocialSignIn(provider, portal === 'creator' ? '/koc' : '/')
+    const destination = resolveAppView(window.location.pathname)
+    authApi.startSocialSignIn(provider, portal === 'creator' ? appViewPaths.koc : destination ? appViewPaths[destination] : '/')
   }
   const [success, setSuccess] = useState<string | null>(null)
 

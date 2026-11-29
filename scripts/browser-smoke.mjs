@@ -17,7 +17,7 @@ async function signInContext(browser, base, cookie, userId) {
   return context
 }
 
-export async function browserSmoke(base, cookie, userId, roles) {
+export async function browserSmoke(base, cookie, userId, roles, creatorCaption) {
   await mkdir('test-results', { recursive: true })
   const browser = await chromium.launch({ headless: true })
   const errors = []
@@ -42,8 +42,15 @@ export async function browserSmoke(base, cookie, userId, roles) {
     await page.getByText('Đã lưu các món vào tài khoản.', { exact: true }).waitFor()
     await page.getByText(`Tủ mẫu · ${selected.length}/${closet.catalog.length} món đã chọn`, { exact: true }).waitFor()
     await page.getByText('Thử phối đồ mẫu', { exact: true }).click()
+    await page.getByLabel('Giữ món · Quần hoặc váy').check()
+    await page.getByRole('button', { name: 'Gợi ý bộ khác' }).click()
+    const comparison = page.getByRole('region', { name: 'So sánh hai bộ phối' })
+    await comparison.getByText(/^Bộ B ·/).waitFor()
+    await comparison.getByRole('button', { name: 'Dùng lại bộ A' }).scrollIntoViewIfNeeded()
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2), false)
     await page.screenshot({ path: 'test-results/user-wardrobe.png', fullPage: true, animations: 'disabled' })
+    await comparison.getByRole('button', { name: 'Dùng lại bộ A' }).click()
+    await comparison.waitFor({ state: 'detached' })
     await page.goto(base + '/bo-do-cua-toi')
     await page.getByText('Chia sẻ bình chọn A/B', { exact: true }).click()
     for (const n of [1,2]) await page.getByRole('button', { name: 'Chọn outfit ' + n, exact: true }).click()
@@ -76,13 +83,14 @@ export async function browserSmoke(base, cookie, userId, roles) {
       const roleContext = await signInContext(browser, base, account.cookie, account.id)
       const rolePage = await roleContext.newPage()
       rolePage.on('pageerror', error => errors.push(error.message))
-      const isAdmin = account.role === 'admin'
+      const isStaff = account.role === 'admin' || account.role === 'moderator'
       const identity = await (await roleContext.request.get(base+'/api/auth/me')).json()
       assert.equal(identity.user.role, account.role)
-      assert.equal((await roleContext.request.get(base+'/api/admin/summary')).status(), isAdmin ? 200 : 403)
-      await rolePage.goto(base + (isAdmin ? '/admin' : '/koc'))
-      await rolePage.getByRole('heading', { name: isAdmin ? 'Quản trị Try-oh' : 'Không gian KOL/KOC' }).waitFor()
-      await rolePage.getByText(isAdmin ? 'Tổng người dùng' : 'Bài của bạn trong bảng tin', { exact: true }).waitFor()
+      assert.equal((await roleContext.request.get(base+'/api/admin/summary')).status(), isStaff ? 200 : 403)
+      await rolePage.goto(base + (isStaff ? '/admin' : '/koc'))
+      await rolePage.getByRole('heading', { name: isStaff ? 'Quản trị Try-oh' : 'Không gian KOL/KOC' }).waitFor()
+      if (isStaff) await rolePage.getByText('Tổng người dùng', { exact: true }).waitFor()
+      else await rolePage.getByRole('article').filter({ hasText: creatorCaption }).getByRole('img', { name: /^Outfit 1/ }).waitFor()
       await rolePage.screenshot({ path: 'test-results/workspace-'+account.role+'.png', fullPage: true, animations: 'disabled' })
       await rolePage.setViewportSize({ width: 390, height: 844 })
       assert.equal(await rolePage.evaluate(() => document.documentElement.scrollWidth > innerWidth + 2), false, account.role)

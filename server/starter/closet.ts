@@ -3,6 +3,7 @@ import { STARTER_CLOSET_ITEMS as catalog } from './catalog.js'
 import { occasionGroups } from './occasions.js'
 import { evaluateOutfit } from './engine.js'
 import { nextStarterOutfit } from './nextStarterOutfit.js'
+import { compareOutfitScores } from './score-comparison.js'
 
 export type Closet = { itemIds: string[]; revision: number }
 export const emptyCloset = (): Closet => ({ itemIds: [], revision: 0 })
@@ -32,5 +33,7 @@ export function preview(closet: Closet, body: Record<string, unknown>) {
   const locked = new Set(items.filter(i => locks.includes(i.id)).map(i => i.category))
   const next = body.suggest === true ? nextStarterOutfit(available, items, locked, occasion, weather) : undefined
   const selected = next ?? items
-  return { itemIds: selected.map(i => i.id), changed: Boolean(next), evaluation: evaluateOutfit(selected, { occasion, weather }) }
+  const evaluation = evaluateOutfit(selected, { occasion, weather })
+  const comparison = next ? compareOutfitScores(evaluateOutfit(items, { occasion, weather }), evaluation) : undefined
+  return { itemIds: selected.map(i => i.id), changed: Boolean(next), evaluation, comparison }
 }

@@ -1,38 +1,57 @@
-import { useRouter } from 'expo-router'
-import { useQuery } from '@tanstack/react-query'
-import { Linking, ScrollView } from 'react-native'
-import { apiRequest, webBaseUrl } from '@/services/api-client'
-import { AppText } from '@/components/app-text'
-import { AppButton } from '@/components/app-button'
-import { useAuth } from '@/providers/auth-provider'
-import { spacing } from '@/theme'
-import type { SocialSnapshot } from '@/types/api'
+import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Alert, Linking, ScrollView, StyleSheet, View } from 'react-native';
+
+import { AppButton } from '@/components/app-button';
+import { AppText } from '@/components/app-text';
+import { ScreenError, ScreenLoading } from '@/components/screen-state';
+import { useAuth } from '@/providers/auth-provider';
+import { CreatorWorkspace } from '@/screens/workspace/creator-workspace';
+import { ModerationWorkspace } from '@/screens/workspace/moderation-workspace';
+import { apiRequest, webBaseUrl } from '@/services/api-client';
+import { colors, spacing } from '@/theme';
+
+type Workspace = 'moderation' | 'creator';
 
 export default function RoleWorkspace() {
-  const {user} = useAuth()
-  const router = useRouter()
-  const me = useQuery({queryKey:['account-role',user?.id], queryFn:()=>apiRequest<{user:{role:string}}>('/api/auth/me')})
-  const role = me.data?.user.role
-  const creator = role==='koc'||role==='admin'
-  const staff = role==='moderator'||role==='admin'
-  const moderation=useQuery({queryKey:['workspace-reports',user?.id],enabled:staff,queryFn:()=>apiRequest<{items:unknown[]}>('/api/admin/moderation/reports')})
-  const summary=useQuery({queryKey:['workspace-summary',user?.id],enabled:role==='admin',queryFn:()=>apiRequest<{users:number;kocUsers:number}>('/api/admin/summary')})
-  const social=useQuery({queryKey:['social'],enabled:creator,queryFn:()=>apiRequest<SocialSnapshot>('/api/social')})
-  return <ScrollView contentContainerStyle={{padding:spacing.lg,gap:spacing.md}}>
-    {staff && <>
-      <AppText variant="headline">Quản trị và kiểm duyệt</AppText>
-      {summary.data && <AppText>{summary.data.users} tài khoản · {summary.data.kocUsers} nhà sáng tạo</AppText>}
-      {moderation.data && <AppText>{moderation.data.items.length} báo cáo chờ xử lý</AppText>}
-      {(summary.isError||moderation.isError)&&<AppText>Chưa tải được số liệu quản trị.</AppText>}
-      <AppButton title="Mở bảng quản trị web" onPress={()=>void Linking.openURL(webBaseUrl+'/admin')}/>
-    </>}
-    {creator && <>
-      <AppText variant="headline">Studio KOC/KOL</AppText>
-      {social.data && <AppText>{social.data.followerCount} người theo dõi · {(social.data.creatorFeed ?? []).filter(p=>p.owner.id===user?.id).length} bài trong bảng tin</AppText>}
-      <AppButton title="Tạo bình chọn" onPress={()=>router.push('/poll-create')}/>
-      <AppButton title="Xem người theo dõi" variant="secondary" onPress={()=>router.push({pathname:'/follows',params:{tab:'followers'}})}/>
-      <AppButton title="Mở Studio web" variant="secondary" onPress={()=>void Linking.openURL(webBaseUrl+'/koc')}/>
-    </>}
-    {!creator && !staff && <AppText>{me.isError?'Không xác nhận được quyền tài khoản.':me.isPending?'Đang tải quyền tài khoản…':'Không gian này dành cho tài khoản sáng tạo hoặc quản trị.'}</AppText>}
-  </ScrollView>
+  const { user } = useAuth();
+  const [workspace, setWorkspace] = useState<Workspace>('moderation');
+  const account = useQuery({
+    queryKey: ['account-role', user?.id],
+    queryFn: ({ signal }) => apiRequest<{ user: { role: string } }>('/api/auth/me', { signal }),
+    enabled: Boolean(user),
+    staleTime: 0,
+  });
+
+  if (account.isError) return <ScreenError message="Chưa xác nhận được quyền tài khoản." onRetry={() => void account.refetch()} />;
+  if (!user || account.isPending) return <ScreenLoading label="Đang kiểm tra quyền tài khoản…" />;
+  const role = account.data?.user.role;
+  const canModerate = role === 'moderator' || role === 'admin';
+  const canCreate = role === 'koc' || role === 'admin';
+  const showCreator = canCreate && (!canModerate || workspace === 'creator');
+
+  function openWeb(path: '/admin' | '/koc') {
+    void Linking.openURL(webBaseUrl + path).catch(() => {
+      Alert.alert('Chưa mở được trang web', 'Hãy kiểm tra kết nối rồi thử lại.');
+    });
+  }
+
+  return (
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      {canModerate && canCreate && <View style={styles.tabs}>
+        <AppButton title="Quản trị" variant={showCreator ? 'secondary' : 'primary'} style={styles.tab} onPress={() => setWorkspace('moderation')} />
+        <AppButton title="Studio KOC/KOL" variant={showCreator ? 'primary' : 'secondary'} style={styles.tab} onPress={() => setWorkspace('creator')} />
+      </View>}
+      {showCreator && <CreatorWorkspace userId={user.id} onOpenWeb={() => openWeb('/koc')} />}
+      {!showCreator && canModerate && <ModerationWorkspace userId={user.id} isAdmin={role === 'admin'} onOpenWeb={() => openWeb('/admin')} />}
+      {!canModerate && !canCreate && <AppText variant="subhead">Không gian này dành cho tài khoản sáng tạo hoặc quản trị.</AppText>}
+    </ScrollView>
+  );
 }
+
+const styles = StyleSheet.create({
+  screen: { backgroundColor: colors.background },
+  content: { padding: spacing.lg, gap: spacing.md },
+  tabs: { flexDirection: 'row', gap: spacing.sm },
+  tab: { flex: 1 },
+});

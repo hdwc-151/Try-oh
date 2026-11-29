@@ -4,7 +4,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import * as SystemUI from 'expo-system-ui';
 import { StatusBar } from 'expo-status-bar';
 import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useEffect, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
@@ -14,7 +14,7 @@ import { colors } from '@/theme';
 
 SplashScreen.preventAutoHideAsync();
 
-const queryClient = new QueryClient({
+const createQueryClient = () => new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 30_000,
@@ -31,16 +31,6 @@ const queryClient = new QueryClient({
 
 function RootNavigator() {
   const { ready, session } = useAuth();
-  const userId = session?.user.id ?? null;
-  // Đổi tài khoản hoặc đăng xuất: bỏ toàn bộ dữ liệu đã tải của người trước,
-  // tránh người sau thoáng thấy tủ đồ/ảnh của người trước trong cache.
-  const previousUserId = useRef(userId);
-  useEffect(() => {
-    if (previousUserId.current !== userId) {
-      if (previousUserId.current !== null) queryClient.clear();
-      previousUserId.current = userId;
-    }
-  }, [userId]);
 
   useEffect(() => {
     focusManager.setFocused(AppState.currentState === 'active');
@@ -99,8 +89,19 @@ function RootNavigator() {
   );
 }
 
+function AccountQueries() {
+  const [queryClient] = useState(createQueryClient);
+  useEffect(() => () => queryClient.clear(), [queryClient]);
+  return <QueryClientProvider client={queryClient}><RootNavigator /></QueryClientProvider>;
+}
+
+function AccountNavigator() {
+  const { user } = useAuth();
+  return <AccountQueries key={user?.id ?? 'signed-out'} />;
+}
+
 export default function RootLayout() {
   return <GestureHandlerRootView style={{ flex: 1 }}>
-    <QueryClientProvider client={queryClient}><AuthProvider><RootNavigator /></AuthProvider></QueryClientProvider>
+    <AuthProvider><AccountNavigator /></AuthProvider>
   </GestureHandlerRootView>;
 }

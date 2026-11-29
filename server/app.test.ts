@@ -78,6 +78,19 @@ describe('HTTP API', () => {
     const ids = ['starter-black-tee','starter-white-tee','starter-blue-jeans','starter-white-shirt']
     expect((await save(web,ids,0)).status).toBe(200)
     expect((await read(mobile)).itemIds).toEqual(ids)
+    const preview = (suggest: boolean) => fetch(path + '/preview', {
+      method: 'POST', headers: { ...asJson, ...mobile },
+      body: JSON.stringify({ itemIds: [ids[0], ids[2]], lockedIds: [ids[2]], temperatureC: 30, suggest }),
+    })
+    const baseline = await (await preview(false)).json()
+    const proposed = await preview(true)
+    expect(proposed.status).toBe(200)
+    const alternative = await proposed.json()
+    expect(alternative.changed).toBe(true)
+    expect(alternative.itemIds).toContain(ids[2])
+    expect(alternative.itemIds).not.toContain(ids[0])
+    expect(alternative.comparison).toMatchObject({ before: baseline.evaluation.formattedScore, after: alternative.evaluation.formattedScore })
+    expect(alternative.comparison.criteria).toHaveLength(5)
     const more = [...ids,'starter-black-loafers']
     expect((await save(mobile,more,1)).status).toBe(200)
     expect((await save(web,ids,1)).status).toBe(409)
@@ -100,6 +113,9 @@ describe('HTTP API', () => {
     expect((await read({Cookie:second.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ')})).itemIds).toEqual([])
     expect((await rename({Cookie:second.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ')},'Tên người khác')).status).toBe(404)
     expect((await fetch(path)).status).toBe(401)
+    expect((await fetch(baseUrl + '/api/auth/logout', { method: 'POST', headers: { ...MUTATION, ...mobile } })).status).toBe(204)
+    expect((await fetch(path, { headers: mobile })).status).toBe(401)
+    expect((await read(web)).itemIds).toEqual(more)
   })
 
   it('serves an explicitly shared outfit pair to a guest and withdraws media with the link', async () => {

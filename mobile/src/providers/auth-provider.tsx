@@ -250,9 +250,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
       setLinkError(null);
     },
     signOut: async () => {
-      // Thu hồi phiên trên máy chủ; mất mạng thì vẫn xoá phiên trên máy để người dùng luôn đăng xuất được.
-      const { error } = await supabase.auth.signOut();
-      if (error) await supabase.auth.signOut({ scope: 'local' });
+      const { error } = await supabase.auth.signOut({ scope: 'local' });
+      if (error) throw new Error('Chưa thể đăng xuất. Hãy kiểm tra kết nối rồi thử lại.');
     },
   }), [linkError, ready, recoveryMode, session]);
 

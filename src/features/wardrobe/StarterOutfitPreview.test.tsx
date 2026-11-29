@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import { StarterOutfitPreview } from './StarterOutfitPreview'
 import { STARTER_CLOSET_ITEMS } from './starterClosetData'
@@ -33,6 +33,23 @@ it('giữ đúng áo, đổi quần và báo khi mọi món đang chọn đều 
   expect(screen.getByRole('status')).toHaveTextContent('Chưa có cách phối khác')
   fireEvent.click(screen.getByLabelText('Giữ món · Áo'))
   expect(top).toBeEnabled()
+})
+
+it('so sánh cùng bối cảnh và cho chọn lại bộ trước khi đổi gợi ý', () => {
+  render(<StarterOutfitPreview />)
+  fireEvent.click(screen.getByText('Thử phối đồ mẫu'))
+  const bottom = screen.getByLabelText('Quần hoặc váy', { selector: 'select' }) as HTMLSelectElement
+  const original = bottom.value
+  fireEvent.click(screen.getByLabelText('Giữ món · Áo'))
+  fireEvent.click(screen.getByRole('button', { name: 'Gợi ý bộ khác' }))
+  const comparison = within(screen.getByRole('region', { name: 'So sánh hai bộ phối' }))
+  expect(bottom.value).not.toBe(original)
+  expect(comparison.getByText(/^Bộ A/)).toBeVisible()
+  expect(comparison.getByText(/^Bộ B/)).toBeVisible()
+  expect(comparison.getAllByRole('definition')).toHaveLength(5)
+  fireEvent.click(comparison.getByRole('button', { name: 'Dùng lại bộ A' }))
+  expect(bottom.value).toBe(original)
+  expect(screen.queryByRole('region', { name: 'So sánh hai bộ phối' })).not.toBeInTheDocument()
 })
 
 it('đổi nhu cầu mặc cập nhật giải thích và giữ nguyên món đã khóa', () => {
