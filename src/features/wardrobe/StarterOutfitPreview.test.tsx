@@ -16,3 +16,21 @@ it('recalculates the sample outfit when an optional layer is added and removed',
   fireEvent.change(screen.getByLabelText('Áo khoác'), { target: { value: '' } })
   expect(initial.textContent).toBe(before)
 })
+
+it('giữ đúng áo, đổi quần và báo khi mọi món đang chọn đều bị khóa', () => {
+  render(<StarterOutfitPreview />)
+  fireEvent.click(screen.getByText('Thử phối đồ mẫu'))
+  const top = screen.getByRole('combobox', { name: 'Áo' }) as HTMLSelectElement
+  const bottom = screen.getByLabelText('Quần hoặc váy', { selector: 'select' }) as HTMLSelectElement
+  const before = [top.value, bottom.value]
+  fireEvent.click(screen.getByLabelText('Giữ món · Áo'))
+  fireEvent.click(screen.getByText('Gợi ý bộ khác'))
+  expect(top.value).toBe(before[0])
+  expect(bottom.value).not.toBe(before[1])
+  expect(screen.getByLabelText('Áo khoác', { selector: 'select' })).toHaveValue('')
+  fireEvent.click(screen.getByLabelText('Giữ món · Quần hoặc váy'))
+  fireEvent.click(screen.getByText('Gợi ý bộ khác'))
+  expect(screen.getByRole('status')).toHaveTextContent('Chưa có cách phối khác')
+  fireEvent.click(screen.getByLabelText('Giữ món · Áo'))
+  expect(top).toBeEnabled()
+})
