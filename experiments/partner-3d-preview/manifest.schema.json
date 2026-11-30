@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Fitsy partner asset manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["partnerId", "sku", "variant", "sourceUrl", "updatedAt", "rights", "measurementsMm", "assets"],
+  "properties": {
+    "partnerId": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "sku": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "variant": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "sourceUrl": { "type": "string", "format": "uri", "pattern": "^https://" },
+    "updatedAt": { "type": "string", "format": "date-time" },
+    "rights": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["evidenceId", "expiresAt", "channels"],
+      "properties": {
+        "evidenceId": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "channels": { "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": { "enum": ["web", "ios", "android"] } }
+      }
+    },
+    "measurementsMm": {
+      "type": "object", "minProperties": 1,
+      "additionalProperties": { "type": "number", "exclusiveMinimum": 0 }
+    },
+    "assets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["poster", "revision"],
+      "properties": {
+        "poster": { "type": "string", "minLength": 1 },
+        "glb": { "type": "string", "pattern": "\\.glb$" },
+        "usdz": { "type": "string", "pattern": "\\.usdz$" },
+        "revision": { "type": "integer", "minimum": 1 }
+      }
+    }
+  }
+}

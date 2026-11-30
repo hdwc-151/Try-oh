@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+  <title>Fitsy | Xem phụ kiện 3D</title>
+  <link rel="stylesheet" href="preview.css">
+  <script defer src="geometry.js"></script>
+  <script defer src="catalog.js"></script>
+  <script defer src="preview.js"></script>
+</head>
+<body>
+  <main>
+    <header class="intro">
+      <p class="brand">Fitsy</p>
+      <h1>Xem phụ kiện 3D từ liên kết</h1>
+      <p>Dán một liên kết trong danh mục mẫu để xem nguồn và xoay sản phẩm.</p>
+    </header>
+    <div class="workspace">
+      <section class="controls" aria-labelledby="product-link-title">
+        <h2 id="product-link-title">Chọn sản phẩm</h2>
+        <form id="product-form">
+          <label for="product-url">Liên kết sản phẩm</label>
+          <input id="product-url" maxlength="600" inputmode="url" spellcheck="false" autocomplete="off" required>
+          <div class="actions">
+            <button type="submit">Xem sản phẩm</button>
+            <button type="button" id="sample" class="outline">Dùng liên kết mẫu</button>
+          </div>
+        </form>
+        <p id="status" role="status" aria-live="polite"></p>
+        <dl id="details" hidden>
+          <div><dt>Mã mẫu</dt><dd id="sku"></dd></div>
+          <div><dt>Màu</dt><dd id="variant"></dd></div>
+          <div><dt>Rộng gọng</dt><dd id="width"></dd></div>
+          <div><dt>Nguồn</dt><dd id="source"></dd></div>
+        </dl>
+        <a id="download" hidden download href="assets/kinh-tron.glb">Tải mô hình mẫu GLB</a>
+      </section>
+
+      <section class="viewer" aria-labelledby="preview-title">
+        <div class="stage">
+          <canvas id="model" aria-label="Kính mẫu xoay được theo góc nhìn" tabindex="0" hidden></canvas>
+          <img id="poster" src="assets/kinh-tron.png" alt="Ảnh phối cảnh kính tròn màu hổ phách" hidden>
+          <p id="empty">Chọn một sản phẩm để xem.</p>
+        </div>
+        <footer>
+          <div>
+            <h2 id="preview-title">Xem trước sản phẩm</h2>
+            <p id="caption">Dữ liệu mẫu dùng để thử luồng liên kết.</p>
+          </div>
+          <div class="rotate" id="rotate" hidden aria-label="Điều khiển góc nhìn">
+            <button type="button" class="outline" id="rotate-left" aria-label="Xoay trái">←</button>
+            <button type="button" class="outline" id="rotate-right" aria-label="Xoay phải">→</button>
+          </div>
+        </footer>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
