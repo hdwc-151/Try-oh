@@ -14,3 +14,7 @@ The snapshot contains no root LICENSE file. This import does not assign a new li
 - Integrated the changes from the 17 commits up to [e5bea3a](https://github.com/NHNam1306/VN_VTON/commit/e5bea3a1ed31f1ef58d0b8d071e3b17c884f131e) using the initial snapshot as the merge base.
 - Try-oh keeps its own app identifier, deep links, private storage and generation receipts. Source migrations 011–014 are numbered 013–016 here to preserve the already applied migration checksums.
 - [Design examples](docs/design-system/README.md) retain the original Fitsy name and attribution.
+
+## Gói phát triển Fitsy
+
+Tìm kiếm trong tủ đồ và bộ đồ được phát triển trên Fitsy, rồi điều chỉnh theo các màn hiện có của Try-oh. Gói xem phụ kiện 3D nằm ở experiments/partner-3d-preview. Hình học, ảnh và mã sản phẩm mẫu được tạo cho gói thử nghiệm.

@@ -1,3 +1,5 @@
+import { matchOutfits } from '../../../server/closet-search/match'
+import { SearchField } from '../../shared/components/SearchField'
 import { tryOnApi } from '../../services/try-on-api'
 import { ShareOutfitPoll } from '../social/ShareOutfitPoll'
 import { ArrowLeft, CalendarDays, Images, LoaderCircle, Maximize2, Pencil, Sparkles, Trash2, X } from 'lucide-react'
@@ -6,7 +8,7 @@ import { createPortal } from 'react-dom'
 import type { SocialSnapshot } from '../../../server/social/types'
 import { getOutfitCustomizations, removeOutfitCustomization, saveOutfitCustomization, type OutfitCustomization } from '../../services/outfit-customizations'
 import { socialApi } from '../../services/social-api'
-import { MAX_SAVED_OUTFITS, type SavedOutfit } from '../../types/fitting-room'
+import { MAX_SAVED_OUTFITS, type SavedOutfit, type Garment } from '../../types/fitting-room'
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog'
 import { EditOutfitModal } from './EditOutfitModal'
 import { ImageLightbox } from '../../shared/components/ImageLightbox'
@@ -14,6 +16,7 @@ import { thumbnailProps } from '../../services/image-url'
 
 type OutfitHistoryProps = {
   outfits: SavedOutfit[]
+  garments?: readonly Garment[]
   isLoading: boolean
   error: string | null
   onDelete: (id: string) => Promise<void>
@@ -30,6 +33,7 @@ const formatDate = (value: string) => new Intl.DateTimeFormat('vi-VN', {
 
 export function OutfitHistory({
   outfits,
+  garments = [],
   isLoading,
   error,
   onDelete,
@@ -67,8 +71,13 @@ export function OutfitHistory({
   const [pendingDelete, setPendingDelete] = useState<SavedOutfit | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
   const [visibleLimit, setVisibleLimit] = useState(30)
-  const renderedOutfits = outfits.slice(0, visibleLimit)
+  const searching = Boolean(query.trim())
+  const matchedOutfits = searching
+    ? matchOutfits(outfits, garments, query, outfit => outfit.title ?? customizations[outfit.id]?.title ?? '')
+    : outfits
+  const renderedOutfits = matchedOutfits.slice(0, visibleLimit)
 
   const remove = async (outfit: SavedOutfit) => {
     setDeletingId(outfit.id)
@@ -170,6 +179,15 @@ export function OutfitHistory({
             </div>
           )}
 
+          {outfits.length > 0 && (
+            <div className="mb-5 max-w-xl">
+              <SearchField label="Tìm bộ đồ đã lưu" placeholder="Tìm theo tên bộ hoặc món trong bộ…" value={query} onChange={value => {
+                setQuery(value)
+                setVisibleLimit(30)
+              }} />
+              {searching && !isLoading && !error && <p role="status" className="mt-2 text-xs text-ink/70">{matchedOutfits.length} bộ phù hợp</p>}
+            </div>
+          )}
           <ShareOutfitPoll />
           {isLoading ? (
             <div className="grid min-h-[320px] place-items-center">
@@ -197,6 +215,10 @@ export function OutfitHistory({
                   <span>Đến phòng thử ngay</span>
                 </button>
               </div>
+            </div>
+          ) : matchedOutfits.length === 0 ? (
+            <div className="grid min-h-44 place-items-center rounded-3xl border border-dashed border-black/15 p-6 text-center text-sm">
+              <p>Chưa tìm thấy bộ đồ phù hợp. Hãy thử tên bộ hoặc tên một món trong bộ.</p>
             </div>
           ) : (
             <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
@@ -361,13 +383,13 @@ export function OutfitHistory({
                   </article>
                 )
               })}
-              {renderedOutfits.length < outfits.length && (
+              {renderedOutfits.length < matchedOutfits.length && (
                 <button
                   type="button"
                   onClick={() => setVisibleLimit((current) => current + 30)}
                   className="col-span-full mx-auto rounded-full border border-black/10 bg-white px-5 py-2.5 text-xs font-bold text-ink shadow-sm transition hover:border-black/20 hover:bg-black/[0.03]"
                 >
-                  Hiện thêm {Math.min(30, outfits.length - renderedOutfits.length)} bộ
+                  Hiện thêm {Math.min(30, matchedOutfits.length - renderedOutfits.length)} bộ
                 </button>
               )}
             </div>

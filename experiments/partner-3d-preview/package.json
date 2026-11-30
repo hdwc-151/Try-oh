@@ -1,0 +1,8 @@
+{
+  "name": "fitsy-partner-3d-preview",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "test": "node --test preview.test.cjs"
+  }
+}

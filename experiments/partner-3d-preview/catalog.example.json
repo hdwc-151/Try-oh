@@ -1,0 +1,18 @@
+{
+  "partnerId": "fitsy-demo",
+  "sku": "FITSY-DEMO-EY01",
+  "variant": "amber",
+  "sourceUrl": "https://catalog.fitsy.invalid/san-pham/kinh-tron",
+  "updatedAt": "2026-12-01T00:00:00Z",
+  "rights": {
+    "evidenceId": "DEMO-ASSET-01",
+    "expiresAt": "2027-12-01T00:00:00Z",
+    "channels": ["web"]
+  },
+  "measurementsMm": { "frameWidth": 138 },
+  "assets": {
+    "poster": "assets/kinh-tron.png",
+    "glb": "assets/kinh-tron.glb",
+    "revision": 1
+  }
+}
