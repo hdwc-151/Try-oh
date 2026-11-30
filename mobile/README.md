@@ -44,7 +44,7 @@ npx eas-cli@27.7.2 build --platform ios --profile preview
 | --- | --- | --- |
 | `preview` | APK cài thử | Ad hoc cho iPhone đã đăng ký |
 | `production` | AAB cho Google Play | Bản ký cho TestFlight/App Store Connect |
-| `simulator` | — | iOS Simulator trên macOS |
+| `simulator` | Không áp dụng | iOS Simulator trên macOS |
 
 Bản cài đã chứa bundle. Camera trực tiếp cần bản native có WebRTC và backend bật Decart. Căn khung camera hiển thị video trên thiết bị. Khi xác nhận bắt đầu, camera gửi video và ảnh tham chiếu sang Decart, với audio tắt. Bản store ẩn thanh toán ngoài. [Thiết lập ký và phát hành](../docs/PUBLISHING.md).
 

@@ -1,12 +1,12 @@
-# Try-oh — Thử đồ ảo bằng AI
+# Try-oh
 
 **Tiếng Việt** · [English](README.en.md) · [Mobile](mobile/README.md) · [Phát hành](docs/PUBLISHING.md) · [CI](https://github.com/hdwc-151/Try-oh/actions/workflows/ci.yml) · [Gói plugin](releases/plugins/v0.1.0/README.md)
 
-Try-oh cho phép tải ảnh người và quần áo, tạo ảnh thử góc trước và sau, lưu outfit, chia sẻ và bình chọn. Web React và ứng dụng Android/iOS dùng chung API.
+Try-oh là ứng dụng thử đồ ảo bằng AI. Bạn có thể tải ảnh người và quần áo, tạo ảnh thử góc trước và sau, lưu outfit, chia sẻ và bình chọn. Web React và ứng dụng Android/iOS dùng chung API.
 
 ## Phát triển Try-oh cùng Fitsy
 
-Repo cá nhân dùng Node.js 24. Bản sản phẩm tại `F:\Fitsy` ở mốc `0bd127e` là nguồn đối chiếu cho các đợt tích hợp. Khi chuyển một tính năng, kiểm tra cả API, app và lịch sử migration của Try-oh. Hai repo dùng các số 011–016 cho những thay đổi khác nhau.
+Try-oh dùng Node.js 24. Khi chuyển tính năng từ Fitsy, kiểm tra cả API, app và lịch sử migration của Try-oh. Đối chiếu nội dung migration vì số hiệu giữa hai repo có thể khác nhau.
 
 | Công việc | Tài liệu |
 |---|---|
@@ -87,7 +87,7 @@ npm run db:status
 npm run db:migrate
 ~~~
 
-Migration 001–012 được giữ nguyên. Các migration 013–016 thêm phiên thử trực tiếp, trạng thái OAuth dùng một lần, quyền hiển thị hồ sơ và tương thích tên tài khoản cũ. Các migration 022–025 bổ sung tủ mẫu theo tài khoản, phạm vi lịch sử bạn bè, bình chọn liên kết và tên outfit. Sau khi deploy, kiểm tra `/api/health` báo sẵn sàng và đúng revision trước khi gửi link cho tester. [Cấu hình Render, Supabase, CI và EAS](docs/PUBLISHING.md).
+Migration từ 001 đến 012 được giữ nguyên. Các migration từ 013 đến 016 thêm phiên thử trực tiếp, trạng thái OAuth dùng một lần, quyền hiển thị hồ sơ và tương thích tên tài khoản cũ. Các migration từ 022 đến 025 bổ sung tủ mẫu theo tài khoản, phạm vi lịch sử bạn bè, bình chọn liên kết và tên outfit. Sau khi deploy, kiểm tra `/api/health` báo sẵn sàng và đúng revision trước khi gửi link cho tester. [Cấu hình Render, Supabase, CI và EAS](docs/PUBLISHING.md).
 
 ## Cấu trúc
 
