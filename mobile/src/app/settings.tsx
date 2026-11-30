@@ -305,7 +305,7 @@ function SettingsContent({ snapshot }: { snapshot: SocialSnapshot }) {
       </SettingsCard>
 
       <SettingsCard title="Đăng xuất">
-        <AppText variant="subhead">Bạn có thể đăng nhập lại bất cứ lúc nào.</AppText>
+        <AppText variant="subhead">Đăng xuất khỏi phiên trên thiết bị này.</AppText>
         <AppButton
           title="Đăng xuất"
           variant="secondary"
@@ -314,7 +314,9 @@ function SettingsContent({ snapshot }: { snapshot: SocialSnapshot }) {
             { text: 'Huỷ', style: 'cancel' },
             { text: 'Đăng xuất', style: 'destructive', onPress: () => {
               setSigningOut(true);
-              void auth.signOut().finally(() => setSigningOut(false));
+              void auth.signOut()
+                .catch((error: Error) => Alert.alert('Chưa đăng xuất', error.message))
+                .finally(() => setSigningOut(false));
             } },
           ])}
         />

@@ -100,7 +100,7 @@ try {
     // These accounts and their roles exist only in the temporary smoke database.
     const fixtures = new Database(path.join(directory, 'fitting-room.sqlite'), { fileMustExist: true })
     try {
-      for (const role of ['koc', 'admin']) {
+      for (const role of ['koc', 'moderator', 'admin']) {
         const account = await request('/api/auth/register', {
           method: 'POST', headers: { Cookie: '', 'Content-Type': 'application/json' },
           body: JSON.stringify({ email: role+'@smoke.invalid', displayName: 'Smoke '+role, password: 'smoke-password-123' }),
@@ -108,10 +108,45 @@ try {
         const data = await account.json()
         assert.equal(account.status, 201, JSON.stringify(data))
         assert.equal(fixtures.prepare('UPDATE users SET role=? WHERE id=?').run(role, data.user.id).changes, 1)
-        roles.push({ role, id: data.user.id, cookie: account.headers.getSetCookie().map(v => v.split(';')[0]).join('; ') })
+        const cookies = account.headers.getSetCookie().map(v => v.split(';')[0])
+        const token = cookies.find(value => value.startsWith('fitting_room_session='))?.slice('fitting_room_session='.length)
+        assert(token, 'A role fixture must have a local auth session.')
+        roles.push({ role, id: data.user.id, cookie: cookies.join('; '), token: decodeURIComponent(token) })
       }
     } finally { fixtures.close() }
-    await browserSmoke(base, cookie, registered.user.id, roles)
+    const creator = roles.find(account => account.role === 'koc')
+    const moderator = roles.find(account => account.role === 'moderator')
+    const admin = roles.find(account => account.role === 'admin')
+    const fromApp = account => ({ Cookie: '', Authorization: `Bearer ${account.token}` })
+    const caption = 'Outfit đăng từ app'
+    const post = new FormData()
+    post.set('images', photo(), 'outfit.png')
+    post.set('kind', 'post')
+    post.set('caption', caption)
+    post.set('visibility', 'public')
+    const published = await request('/api/social/publish', { method: 'POST', headers: fromApp(creator), body: post })
+    assert.equal(published.status, 200, await published.text())
+
+    const reason = 'Báo cáo kiểm thử từ web'
+    const reported = await request('/api/social/report', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ targetId: creator.id, reason }),
+    })
+    assert.equal(reported.status, 200, await reported.text())
+    const reports = '/api/admin/moderation/reports'
+    const queue = await request(reports, { headers: fromApp(moderator) })
+    assert.equal(queue.status, 200)
+    const report = (await queue.json()).items.find(item => item.reason === reason)
+    assert(report, 'The web report must appear in the app queue.')
+    const resolve = account => request(`${reports}/${report.id}`, {
+      method: 'POST', headers: { ...fromApp(account), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'dismissed' }),
+    })
+    assert.equal((await resolve(creator)).status, 403)
+    assert.equal((await resolve(moderator)).status, 204)
+    const after = await request(reports, { headers: { Cookie: admin.cookie } })
+    assert.equal(after.status, 200)
+    assert.deepEqual((await after.json()).items, [])
+    await browserSmoke(base, cookie, registered.user.id, roles, caption)
   }
   const removed = await request('/api/auth/account', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmation: 'DELETE' }) })
   assert.equal(removed.status, 204, await removed.text())

@@ -1,13 +1,6 @@
 import { formatScoreVi } from '../../plugins/outfit-rule-engine/engine'
 import type { OutfitScoreBreakdown } from '../../plugins/outfit-rule-engine/types'
-
-const criteria = {
-  color: { label: 'Hòa hợp màu sắc', max: 30 },
-  silhouette: { label: 'Tỷ lệ phom dáng', max: 25 },
-  formality: { label: 'Độ trang trọng và họa tiết', max: 20 },
-  weather: { label: 'Thời tiết', max: 15 },
-  contrast: { label: 'Tương phản sáng tối', max: 10 },
-} satisfies Record<keyof OutfitScoreBreakdown['axes'], { label: string; max: number }>
+import { scoreCriteria } from '../../../server/starter/score-comparison'
 
 export function OutfitScoreDetails({ result, temperatureC, city }: { result: OutfitScoreBreakdown; temperatureC?: number; city?: string }) {
   if (result.vetoed) return null
@@ -27,7 +20,7 @@ export function OutfitScoreDetails({ result, temperatureC, city }: { result: Out
       </div>
       <dl className="mt-2 space-y-2">
         {Object.entries(result.axes).map(([key, value]) => {
-          const { label, max } = criteria[key as keyof typeof criteria]
+          const { label, max } = scoreCriteria[key as keyof typeof scoreCriteria]
           return (
             <div key={key} className="grid grid-cols-[1fr_auto] items-center gap-x-3">
               <dt className="text-xs">{label}</dt>
