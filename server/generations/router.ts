@@ -9,7 +9,9 @@ import { runtimeConfig } from '../config/runtime-config.js'
 import { createFixedWindowRateLimit, MemoryRateLimitStore, type RateLimitStore } from '../http/rate-limit.js'
 import type { CreditService } from '../credits/credit-service.js'
 import type { PlanService } from '../plans/plan-service.js'
-import { pageMetadata, parsePagination } from '../http/pagination.js'
+import { AuthError } from '../auth/auth-service.js'
+import { matchOutfits } from '../closet-search/match.js'
+import { pageMetadata, parseClosetQuery, parsePagination } from '../http/pagination.js'
 import { discardImages, ImmediateStorageCleanup, type StorageCleanup } from '../storage/storage-cleanup.js'
 
 const MAX_GARMENTS_PER_GENERATION = 8
@@ -67,8 +69,24 @@ export function createGenerationRouter(
   router.get('/outfits', async (request, response, next) => {
     try {
       const page = parsePagination(request.query)
-      const outfits = await userData.listSavedOutfits(request.authUser.id, page)
-      const total = page ? await userData.countSavedOutfits(request.authUser.id) : outfits.length
+      const query = parseClosetQuery(request.query.q)
+      const userId = request.authUser.id
+      const angle = request.query.angle
+      if (query && angle !== undefined && angle !== 'complete' && angle !== 'front-only') {
+        throw new AuthError(400, 'Bộ lọc góc ảnh không hợp lệ.')
+      }
+      let outfits = await userData.listSavedOutfits(userId, query ? undefined : page)
+      let total = outfits.length
+      if (query) {
+        const available = angle === 'complete' ? outfits.filter(outfit => outfit.backImageUrl)
+          : angle === 'front-only' ? outfits.filter(outfit => !outfit.backImageUrl) : outfits
+        const matches = available.length ? matchOutfits(available, await garments.list(userId), query) : []
+        total = matches.length
+        outfits = page ? matches.slice(page.offset, page.offset + page.limit) : matches
+        response.setHeader('Cache-Control', 'private, no-store')
+      } else if (page) {
+        total = await userData.countSavedOutfits(userId)
+      }
       response.json({
         items: outfits.map((outfit) => ({
           id: outfit.id,

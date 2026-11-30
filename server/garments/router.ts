@@ -10,7 +10,8 @@ import { runtimeConfig } from '../config/runtime-config.js'
 import { createImageUpload, validateImageContent } from '../http/image-upload.js'
 import { createFixedWindowRateLimit, MemoryRateLimitStore, type RateLimitStore } from '../http/rate-limit.js'
 import type { PlanService } from '../plans/plan-service.js'
-import { pageMetadata, parsePagination } from '../http/pagination.js'
+import { matchGarments } from '../closet-search/match.js'
+import { pageMetadata, parseClosetQuery, parsePagination } from '../http/pagination.js'
 import type { CreditService } from '../credits/credit-service.js'
 import type { CreditReservation } from '../credits/types.js'
 import { AuthError } from '../auth/auth-service.js'
@@ -66,8 +67,22 @@ export function createGarmentRouter(
   router.get('/', async (request, response, next) => {
     try {
       const page = parsePagination(request.query)
-      const items = await repository.list(request.authUser.id, page)
-      const total = page ? await repository.count(request.authUser.id) : items.length
+      const query = parseClosetQuery(request.query.q)
+      const userId = request.authUser.id
+      if (query) {
+        const category = request.query.category
+        if (category !== undefined && !GARMENT_CATEGORIES.some(value => value === category)) {
+          throw new AuthError(400, 'Nhóm trang phục không hợp lệ.')
+        }
+        const garments = await repository.list(userId)
+        const matches = matchGarments(category ? garments.filter(item => item.category === category) : garments, query)
+        const items = page ? matches.slice(page.offset, page.offset + page.limit) : matches
+        response.setHeader('Cache-Control', 'private, no-store')
+        response.json({ items: items.map(item => toResponse(item, images)), ...pageMetadata(page?.offset ?? 0, items.length, matches.length) })
+        return
+      }
+      const items = await repository.list(userId, page)
+      const total = page ? await repository.count(userId) : items.length
       response.json({ items: items.map((item) => toResponse(item, images)), ...pageMetadata(page?.offset ?? 0, items.length, total) })
     } catch (error) {
       next(error)

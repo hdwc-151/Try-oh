@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Platform, Pressable, RefreshControl, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { AppButton } from '@/components/app-button';
@@ -15,6 +15,7 @@ import { OutfitAngles } from '@/components/outfit-angles';
 import { ImageViewerModal } from '@/components/image-zoom-viewer';
 import { PressableScale } from '@/components/pressable-scale';
 import { ScreenError, ScreenLoading } from '@/components/screen-state';
+import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useSheetItem } from '@/hooks/use-sheet-item';
 import { useAuth } from '@/providers/auth-provider';
 import { ApiError, apiRequest, protectedImageSource } from '@/services/api-client';
@@ -31,6 +32,10 @@ type OutfitFilter = 'all' | 'complete' | 'front-only';
 type CatalogEntry =
   | { key: string; type: 'garment'; item: Garment }
   | { key: string; type: 'outfit'; item: SavedOutfit };
+
+const garmentEntry = (item: Garment): CatalogEntry => ({ key: 'garment-' + item.id, type: 'garment', item });
+const outfitEntry = (item: SavedOutfit): CatalogEntry => ({ key: 'outfit-' + item.id, type: 'outfit', item });
+const searchTarget = Platform.OS === 'android' ? 48 : 44;
 
 export const categoryNames: Record<GarmentCategory, string> = {
   tops: 'Áo',
@@ -74,6 +79,12 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
   const mode = fixedMode ?? selectedMode;
   const [category, setCategory] = useState<CategoryFilter>('all');
   const [outfitFilter, setOutfitFilter] = useState<OutfitFilter>('all');
+  const [query, setQuery] = useState('');
+  const queryText = query.trim();
+  const searchActive = Boolean(queryText);
+  const debounced = useDebouncedValue(queryText);
+  const searchReady = searchActive && debounced === queryText;
+  const searchFilter = mode === 'garments' ? category : outfitFilter;
   const [message, setMessage] = useState<string | null>(null);
   // Giữ mục đang sửa trong lúc tấm trượt chạy hiệu ứng đóng, nội dung không biến mất giữa chừng.
   const extractSheet = useSheetItem<ImagePicker.ImagePickerAsset>();
@@ -105,6 +116,24 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
     initialPageParam: 0,
     queryFn: ({ pageParam }) => apiRequest<PageResponse<SavedOutfit>>(`/api/generations/outfits?limit=${PAGE_SIZE}&offset=${pageParam}`),
     getNextPageParam: (lastPage) => lastPage.nextOffset ?? undefined,
+  });
+  const search = useInfiniteQuery({
+    queryKey: [mode === 'garments' ? 'garments' : 'saved-outfits', 'search', session?.user.id, debounced, searchFilter],
+    enabled: Boolean(session) && searchReady,
+    initialPageParam: 0,
+    gcTime: 60_000,
+    getNextPageParam: (page: PageResponse<CatalogEntry>) => page.nextOffset ?? undefined,
+    queryFn: async ({ pageParam, signal }): Promise<PageResponse<CatalogEntry>> => {
+      const parameters = new URLSearchParams({ q: debounced, limit: String(PAGE_SIZE), offset: String(pageParam) });
+      if (mode === 'garments') {
+        if (category !== 'all') parameters.set('category', category);
+        const page = await apiRequest<PageResponse<Garment>>('/api/garments?' + parameters, { signal });
+        return { ...page, items: page.items.map(garmentEntry) };
+      }
+      if (outfitFilter !== 'all') parameters.set('angle', outfitFilter);
+      const page = await apiRequest<PageResponse<SavedOutfit>>('/api/generations/outfits?' + parameters, { signal });
+      return { ...page, items: page.items.map(outfitEntry) };
+    },
   });
   const plans = useQuery({ queryKey: ['plans'], queryFn: () => apiRequest<PlanSnapshot>('/api/plans') });
   const credits = useQuery({
@@ -208,7 +237,7 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
     if (mode === 'garments') {
       return garmentItems
         .filter((item) => category === 'all' || item.category === category)
-        .map((item) => ({ key: 'garment-' + item.id, type: 'garment' as const, item }));
+        .map(garmentEntry);
     }
     return outfitItems
       .filter((item) => (
@@ -216,9 +245,15 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
         || (outfitFilter === 'complete' && Boolean(item.backImageUrl))
         || (outfitFilter === 'front-only' && !item.backImageUrl)
       ))
-      .map((item) => ({ key: 'outfit-' + item.id, type: 'outfit' as const, item }));
+      .map(outfitEntry);
   }, [category, garmentItems, mode, outfitFilter, outfitItems]);
 
+  const resultEntries = searchReady ? search.data?.pages.flatMap(page => page.items) ?? [] : [];
+  const resultCount = searchReady ? search.data?.pages[0]?.total : undefined;
+  const searchPending = searchActive && (!searchReady || search.isPending);
+  const searchError = searchReady ? search.error : null;
+  const isFetchingMore = searchActive ? search.isFetchingNextPage
+    : mode === 'garments' ? garments.isFetchingNextPage : outfits.isFetchingNextPage;
   const loadError = garments.error ?? outfits.error ?? plans.error;
   if (loadError) {
     return <ScreenError
@@ -240,7 +275,8 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
     <View collapsable={false} style={{ flex: 1, backgroundColor: colors.background }}>
       <FlatList
         key={mode + '-' + columns}
-        data={entries}
+        data={searchActive ? resultEntries : entries}
+        keyboardShouldPersistTaps="handled"
         numColumns={columns}
         keyExtractor={(entry) => entry.key}
         contentInsetAdjustmentBehavior="automatic"
@@ -249,12 +285,22 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
         columnWrapperStyle={{ gap: spacing.md }}
         onEndReachedThreshold={0.45}
         onEndReached={() => {
+          if (searchActive) {
+            if (searchReady && search.hasNextPage && !search.isFetching) void search.fetchNextPage();
+            return;
+          }
           if (mode === 'garments' && garments.hasNextPage && !garments.isFetchingNextPage) void garments.fetchNextPage();
           if (mode === 'outfits' && outfits.hasNextPage && !outfits.isFetchingNextPage) void outfits.fetchNextPage();
         }}
         refreshControl={<RefreshControl
-          refreshing={mode === 'garments' ? garments.isRefetching && !awaitingServer : outfits.isRefetching}
-          onRefresh={() => void (mode === 'garments' ? garments.refetch() : outfits.refetch())}
+          refreshing={searchActive ? searchReady && search.isRefetching
+            : mode === 'garments' ? garments.isRefetching && !awaitingServer : outfits.isRefetching}
+          onRefresh={() => {
+            if (searchActive) {
+              if (searchReady) void search.refetch();
+            } else if (mode === 'garments') void garments.refetch();
+            else void outfits.refetch();
+          }}
           tintColor={brand.primary as string}
         />}
         ListHeaderComponent={<View style={{ gap: spacing.md, marginBottom: spacing.sm }}>
@@ -268,8 +314,8 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
                 key={option.value}
                 accessibilityRole="tab"
                 accessibilityState={{ selected }}
-                onPress={() => { setMode(option.value); setMessage(null); }}
-                style={{ flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: selected ? brand.primary : 'transparent' }}>
+                onPress={() => { setMode(option.value); setQuery(''); setMessage(null); }}
+                style={{ flex: 1, minHeight: searchTarget, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: selected ? brand.primary : 'transparent' }}>
                 <AppText variant="body" style={{ color: selected ? colors.onBrand : colors.label, fontWeight: selected ? '700' : '500' }}>{option.label}</AppText>
               </Pressable>;
             })}
@@ -280,7 +326,30 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
             <AppText variant="caption" style={{ fontVariant: ['tabular-nums'] }}>{currentCount}/{unlimited ? '∞' : currentLimit}</AppText>
           </View>
 
-          {mode === 'garments' && (extracting
+          <View style={{ gap: spacing.xs }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: searchTarget, paddingLeft: spacing.sm,
+              gap: spacing.sm, backgroundColor: colors.surface, borderColor: colors.separator, borderWidth: 1, borderRadius: radius.md }}>
+              <AppIcon name="search" size={18} color={colors.secondaryLabel} />
+              <TextInput value={query} onChangeText={setQuery}
+                accessibilityLabel={mode === 'garments' ? 'Tìm trong tủ đồ' : 'Tìm bộ đồ đã lưu'}
+                placeholder={mode === 'garments' ? 'Tìm trang phục hoặc phụ kiện…' : 'Tìm theo tên bộ hoặc món trong bộ…'}
+                placeholderTextColor={colors.secondaryLabel} autoCorrect={false} returnKeyType="search" maxLength={96}
+                style={{ flex: 1, minHeight: searchTarget, fontSize: 16, color: colors.label, paddingRight: query ? 0 : spacing.sm }} />
+              {!!query && <Pressable accessibilityRole="button" accessibilityLabel="Xóa từ khóa"
+                onPress={() => setQuery('')} style={{ width: searchTarget, height: searchTarget, alignItems: 'center', justifyContent: 'center' }}>
+                <AppIcon name="close" size={18} color={colors.label} />
+              </Pressable>}
+            </View>
+            {searchPending && <AppText variant="caption" accessibilityLiveRegion="polite">Đang tìm…</AppText>}
+            {!searchError && resultCount !== undefined && <AppText variant="caption" accessibilityLiveRegion="polite">
+              {resultCount} {mode === 'garments' ? 'món' : 'bộ'} phù hợp
+            </AppText>}
+            {searchError && <View style={{ gap: spacing.xs }}>
+              <AppText accessibilityLiveRegion="polite">Chưa tải được kết quả.</AppText>
+              <AppButton title="Thử lại" variant="secondary" onPress={() => void search.refetch()} />
+            </View>}
+          </View>
+          {!searchActive && mode === 'garments' && (extracting
             ? <Animated.View entering={FadeIn.duration(220)} accessibilityRole="progressbar" accessibilityLabel="Đang tách đồ" style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.lg, backgroundColor: brand.secondary }}>
                 <ActivityIndicator color={brand.accent}/>
                 <View style={{ flex: 1, gap: 2 }}>
@@ -289,10 +358,10 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
                 </View>
               </Animated.View>
             : <AppButton title="Thêm món đồ từ ảnh" icon="sparkles" disabled={remainingSlots === 0} onPress={() => void pickImage()}/>)}
-          {mode === 'garments' && !extracting && remainingSlots === 0 && <AppText variant="caption">Tủ đồ đã đầy theo gói hiện tại. Xoá bớt món hoặc nâng gói để thêm.</AppText>}
-          {mode === 'garments' && <InsightTeaser icon="sparkles" title="Tủ đồ mẫu" text="Chọn các món bạn có và thử phối theo dịp mặc" onPress={() => router.push('/starter-closet')}/>}
-          {mode === 'garments' && currentCount >= 3 && <InsightTeaser icon="sparkles" title="Tủ đồ của bạn nói gì?" text="Màu chủ đạo, món phối nhiều nhất, món đang ngủ quên" onPress={() => router.push('/wardrobe-insights')}/>}
-          {mode === 'outfits' && currentCount >= 2 && <InsightTeaser icon="people" title="Tạo bình chọn" onPress={() => router.push('/poll-create')}/>}
+          {!searchActive && mode === 'garments' && !extracting && remainingSlots === 0 && <AppText variant="caption">Tủ đồ đã đầy theo gói hiện tại. Xoá bớt món hoặc nâng gói để thêm.</AppText>}
+          {!searchActive && mode === 'garments' && <InsightTeaser icon="sparkles" title="Tủ đồ mẫu" text="Chọn các món bạn có và thử phối theo dịp mặc" onPress={() => router.push('/starter-closet')}/>}
+          {!searchActive && mode === 'garments' && currentCount >= 3 && <InsightTeaser icon="sparkles" title="Tủ đồ của bạn nói gì?" text="Màu chủ đạo, món phối nhiều nhất, món đang ngủ quên" onPress={() => router.push('/wardrobe-insights')}/>}
+          {!searchActive && mode === 'outfits' && currentCount >= 2 && <InsightTeaser icon="people" title="Tạo bình chọn" onPress={() => router.push('/poll-create')}/>}
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
             {(mode === 'garments' ? categories : outfitFilters).map((filter) => {
@@ -312,18 +381,18 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
           />}
           {message && <Notice key={message} tone="success" text={message} onDismiss={() => setMessage(null)} autoHideMs={4500}/>}
         </View>}
-        ListEmptyComponent={<Animated.View entering={FadeIn.duration(220)} style={{ flex: 1, minHeight: 300, alignItems: 'center', justifyContent: 'center', gap: spacing.sm, padding: spacing.xl }}>
+        ListEmptyComponent={searchPending || searchError ? undefined : <Animated.View entering={FadeIn.duration(220)} style={{ flex: 1, minHeight: 300, alignItems: 'center', justifyContent: 'center', gap: spacing.sm, padding: spacing.xl }}>
           <View style={{ width: 64, height: 64, borderRadius: 32, marginBottom: spacing.xs, alignItems: 'center', justifyContent: 'center', backgroundColor: brand.secondary }}>
             <AppIcon name={mode === 'garments' ? 'hanger' : 'sparkles'} size={30} color={brand.accent}/>
           </View>
-          <AppText variant="headline">{mode === 'garments' ? 'Không có món đồ phù hợp' : 'Không có outfit phù hợp'}</AppText>
+          <AppText variant="headline">{searchActive ? 'Chưa tìm thấy kết quả' : mode === 'garments' ? 'Không có món đồ phù hợp' : 'Không có outfit phù hợp'}</AppText>
           <AppText variant="subhead" style={{ textAlign: 'center' }}>
-            {mode === 'garments'
+            {searchActive ? 'Đổi từ khóa hoặc chọn bộ lọc khác.' : mode === 'garments'
               ? garmentTotal === 0 ? 'Thêm ảnh sản phẩm hoặc ảnh phối đồ để bắt đầu.' : 'Hãy chọn bộ lọc khác.'
               : outfitTotal === 0 ? 'Outfit tạo trong Thử đồ AI sẽ xuất hiện tại đây.' : 'Hãy chọn bộ lọc khác.'}
           </AppText>
         </Animated.View>}
-        ListFooterComponent={(mode === 'garments' ? garments.isFetchingNextPage : outfits.isFetchingNextPage)
+        ListFooterComponent={isFetchingMore
           ? <View style={{ paddingVertical: spacing.lg }}><ActivityIndicator color={brand.primary as string}/></View>
           : undefined}
         renderItem={({ item: entry, index }) => <Animated.View entering={index < 12 ? FadeIn.duration(240).delay(index * 30) : FadeIn.duration(200)}>

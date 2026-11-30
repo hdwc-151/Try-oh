@@ -1,6 +1,8 @@
 import { AccountStarterCloset } from './AccountStarterCloset'
-import { ArrowRight, Check, ImagePlus, LoaderCircle, Maximize2, Pencil, Plus, Search, Shirt, Trash2 } from 'lucide-react'
+import { ArrowRight, Check, ImagePlus, LoaderCircle, Maximize2, Pencil, Plus, Shirt, Trash2 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { matchGarments } from '../../../server/closet-search/match'
+import { SearchField } from '../../shared/components/SearchField'
 import { garmentApi } from '../../services/garment-api'
 import { useFittingRoomStore } from '../../store/useFittingRoomStore'
 import { garmentCategoryLabels, MAX_SELECTED_GARMENTS, MAX_WARDROBE_GARMENTS, type Garment, type GarmentCategory } from '../../types/fitting-room'
@@ -10,6 +12,8 @@ import { ImageLightbox } from '../../shared/components/ImageLightbox'
 import { thumbnailProps } from '../../services/image-url'
 
 const categories = Object.keys(garmentCategoryLabels) as GarmentCategory[]
+type SearchCategory = GarmentCategory | 'all'
+const searchCategories: SearchCategory[] = ['all', ...categories]
 const skipGarmentDeleteConfirmationKey = 'fitting-room:skip-garment-delete-confirmation-this-session'
 
 type WardrobeGarmentCardProps = {
@@ -192,6 +196,7 @@ type WardrobePanelProps = {
 
 export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', maxGarments = MAX_WARDROBE_GARMENTS }: WardrobePanelProps) {
   const [query, setQuery] = useState('')
+  const [searchCategory, setSearchCategory] = useState<SearchCategory>('all')
   const [editingGarment, setEditingGarment] = useState<Garment | null>(null)
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
@@ -208,13 +213,12 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
   const removeGarment = useFittingRoomStore((state) => state.removeGarment)
   const setWardrobeError = useFittingRoomStore((state) => state.setWardrobeError)
   const tabListRef = useRef<HTMLDivElement>(null)
-  const tabRefs = useRef<Partial<Record<GarmentCategory, HTMLButtonElement | null>>>({})
+  const tabRefs = useRef<Partial<Record<SearchCategory, HTMLButtonElement | null>>>({})
 
-  const normalizedQuery = query.trim().toLocaleLowerCase('vi')
-  const visibleGarments = garments.filter((garment) => (
-    garment.category === activeCategory &&
-    (!normalizedQuery || garment.name.toLocaleLowerCase('vi').includes(normalizedQuery))
-  ))
+  const searching = Boolean(query.trim())
+  const currentTab = searching ? searchCategory : activeCategory
+  const groupedGarments = currentTab === 'all' ? garments : garments.filter(garment => garment.category === currentTab)
+  const visibleGarments = searching ? matchGarments(groupedGarments, query) : groupedGarments
   const renderedGarments = visibleGarments.slice(0, visibleLimit)
   const isWardrobeFull = garments.length >= maxGarments
   const selectedCount = [outfit.tops, outfit.outerwear, outfit.bottoms, outfit.shoes]
@@ -237,11 +241,11 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
 
   useEffect(() => {
     setVisibleLimit(mode === 'page' ? 40 : 20)
-  }, [activeCategory, mode, normalizedQuery])
+  }, [activeCategory, mode, searching])
 
   useLayoutEffect(() => {
     const tabList = tabListRef.current
-    const activeTab = tabRefs.current[activeCategory]
+    const activeTab = tabRefs.current[currentTab]
     if (!tabList || !activeTab) return
 
     const positionIndicator = () => {
@@ -256,7 +260,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
     resizeObserver.observe(tabList)
     resizeObserver.observe(activeTab)
     return () => resizeObserver.disconnect()
-  }, [activeCategory])
+  }, [currentTab])
 
   const deleteGarment = async (id: string) => {
     setIsDeleting(true)
@@ -331,16 +335,14 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
       {mode === 'page' && <AccountStarterCloset />}
       <div className="px-4 pb-3">
         <div className="mb-3">
-          <label className="relative block">
-            <span className="sr-only">Tìm trong tủ đồ</span>
-            <Search size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink/35" />
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Tìm theo tên món đồ…"
-              className="w-full rounded-2xl border border-black/[0.07] bg-white/80 py-2.5 pl-10 pr-4 text-sm text-ink outline-none transition focus:border-sage-300 focus:ring-2 focus:ring-sage-300/40"
-            />
-          </label>
+          <SearchField label="Tìm trong tủ đồ" placeholder="Tìm trang phục hoặc phụ kiện…" value={query} onChange={value => {
+            if (!value.trim()) setSearchCategory('all')
+            setQuery(value)
+            setVisibleLimit(mode === 'page' ? 40 : 20)
+          }} />
+          {searching && !isLoading && !error && (
+            <p role="status" className="mt-2 text-xs text-ink/70">{visibleGarments.length} món phù hợp</p>
+          )}
         </div>
         {selectionNotice && (
           <p className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800" role="alert">
@@ -351,21 +353,26 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
           ref={tabListRef}
           className="wardrobe-tab-track scrollbar-none flex gap-1 overflow-x-auto rounded-2xl border border-black/[0.04] bg-black/[0.03] p-1"
           role="tablist"
+          aria-label="Nhóm trang phục và phụ kiện"
         >
           <span className="wardrobe-tab-indicator" aria-hidden="true" />
-          {categories.map((category) => (
+          {(searching ? searchCategories : categories).map((category) => (
             <button
               key={category}
               ref={(element) => { tabRefs.current[category] = element }}
               type="button"
               role="tab"
-              aria-selected={activeCategory === category}
-              onClick={() => setActiveCategory(category)}
+              aria-selected={currentTab === category}
+              onClick={() => {
+                if (searching) setSearchCategory(category)
+                if (category !== 'all') setActiveCategory(category)
+                setVisibleLimit(mode === 'page' ? 40 : 20)
+              }}
               className={'wardrobe-tab-button relative z-[1] whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-500 ' + (
-                activeCategory === category ? 'wardrobe-tab-button-active font-bold text-white' : 'text-ink/55 hover:text-ink'
+                currentTab === category ? 'wardrobe-tab-button-active font-bold text-white' : 'text-ink/55 hover:text-ink'
               )}
             >
-              {garmentCategoryLabels[category]}
+              {category === 'all' ? 'Tất cả' : garmentCategoryLabels[category]}
             </button>
           ))}
         </div>
@@ -378,7 +385,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
       )}
 
       <div className="min-h-[260px] flex-1 overflow-y-auto p-4">
-        <div key={activeCategory} className="wardrobe-tab-panel">
+        <div key={currentTab} className="wardrobe-tab-panel">
           {isLoading ? (
             <div className="grid h-full min-h-[240px] place-items-center text-ink/40">
               <LoaderCircle className="animate-spin" size={24} aria-label="Đang tải tủ đồ" />
@@ -389,9 +396,9 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
                 <span className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl border border-black/[0.05] bg-white text-sage-800 shadow-[0_4px_12px_rgba(0,0,0,0.05)]">
                   <ImagePlus size={20} />
                 </span>
-                <p className="text-sm font-bold text-ink">{normalizedQuery ? 'Không tìm thấy món phù hợp' : `Chưa có ${garmentCategoryLabels[activeCategory].toLowerCase()}`}</p>
-                <p className="mt-1 text-xs leading-5 text-ink/45">{normalizedQuery ? 'Thử tên khác hoặc chuyển danh mục.' : 'Tải ảnh trang phục lên'}</p>
-                {!normalizedQuery && (
+                <p className="text-sm font-bold text-ink">{searching ? 'Không tìm thấy món phù hợp' : `Chưa có ${garmentCategoryLabels[activeCategory].toLowerCase()}`}</p>
+                <p className="mt-1 text-xs leading-5 text-ink/45">{searching ? 'Đổi từ khóa hoặc chọn Tất cả để tìm trong các nhóm.' : 'Tải ảnh trang phục lên'}</p>
+                {!searching && (
                 <button
                   type="button"
                   onClick={onAddGarment}

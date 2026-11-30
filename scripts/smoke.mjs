@@ -83,6 +83,47 @@ try {
   const outfits = await (await request('/api/generations/outfits')).json()
   assert.equal(outfits.items.length, 1)
   assert.equal((await request(firstBody.imageUrl)).status, 200)
+
+  garment.set('name', 'Túi đeo vai')
+  garment.set('category', 'accessories')
+  const accessory = await request('/api/garments', { method: 'POST', body: garment })
+  assert.equal(accessory.status, 201)
+  const bag = await accessory.json()
+  const tokenPrefix = 'fitting_room_session='
+  const token = cookie.split('; ').find(value => value.startsWith(tokenPrefix))
+  assert(token)
+  const appHeaders = { Cookie: '', Authorization: 'Bearer ' + decodeURIComponent(token.slice(tokenPrefix.length)) }
+  const clothesSearch = '/api/garments?q=ao+so+mi&limit=1'
+  const clothes = await request(clothesSearch, { headers: appHeaders })
+  assert.equal(clothes.headers.get('Cache-Control'), 'private, no-store')
+  const foundClothes = await clothes.json()
+  assert.deepEqual(foundClothes.items.map(item => item.id), [garmentData.id])
+  assert.equal(foundClothes.total, 1)
+  assert.equal(foundClothes.nextOffset, null)
+  const foundBag = await (await request('/api/garments?q=phu+kien&category=accessories')).json()
+  assert.deepEqual(foundBag.items.map(item => item.id), [bag.id])
+  assert.equal((await (await request('/api/garments?q=tui&category=tops')).json()).total, 0)
+
+  const outfitSearch = '/api/generations/outfits?q=ao+so+mi&limit=1'
+  assert.equal((await (await request(outfitSearch, { headers: appHeaders })).json()).items[0].id, outfits.items[0].id)
+  assert.equal((await (await request(outfitSearch + '&angle=complete')).json()).total, 0)
+  const title = await request('/api/generations/outfits/' + outfits.items[0].id + '/title', {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'Bộ đi làm' }),
+  })
+  assert.equal(title.status, 200)
+  assert.equal((await (await request('/api/generations/outfits?q=di+lam', { headers: appHeaders })).json()).total, 1)
+  assert.equal((await request('/api/garments?q=' + 'x'.repeat(97))).status, 400)
+  assert.equal((await request(clothesSearch, { headers: { Cookie: '' } })).status, 401)
+
+  const otherAccount = await request('/api/auth/register', {
+    method: 'POST', headers: { Cookie: '', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'search-isolation@smoke.invalid', displayName: 'Search isolation', password: 'smoke-password-123' }),
+  })
+  assert.equal(otherAccount.status, 201)
+  const otherHeaders = { Cookie: otherAccount.headers.getSetCookie().map(value => value.split(';')[0]).join('; ') }
+  assert.deepEqual((await (await request(clothesSearch, { headers: otherHeaders })).json()).items, [])
+  assert.deepEqual((await (await request(outfitSearch, { headers: otherHeaders })).json()).items, [])
+
   if (process.argv.includes('--browser')) {
     const { browserSmoke } = await import('./browser-smoke.mjs')
     garment.set('name', 'Áo khoác nhẹ')
@@ -151,7 +192,7 @@ try {
   const removed = await request('/api/auth/account', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmation: 'DELETE' }) })
   assert.equal(removed.status, 204, await removed.text())
   assert.equal((await request('/api/generations/outfits')).status, 401)
-  console.info('Smoke passed: built UI, auth, uploads, mock try-on, one credit for a replayed request, outfit history and account deletion.')
+  console.info('Smoke passed: built UI, auth, uploads, mock try-on, one credit for a replayed request, outfit history, private search and account deletion.')
 } catch (error) {
   console.error(output)
   throw error

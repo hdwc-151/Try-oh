@@ -174,7 +174,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate }: FittingRoomAppProps
   }
 
   useEffect(() => {
-    const shouldLoadWorkspace = showOnboarding || activeView === 'wardrobe' || activeView === 'fitting'
+    const shouldLoadWorkspace = showOnboarding || activeView === 'wardrobe' || activeView === 'fitting' || activeView === 'outfits'
     if (!shouldLoadWorkspace || workspaceLoadedRef.current) return
     workspaceLoadedRef.current = true
     const loadWardrobe = async () => {
@@ -332,6 +332,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate }: FittingRoomAppProps
         {activeView === 'outfits' && (
           <OutfitHistory
             outfits={generation.history}
+            garments={garments}
             isLoading={generation.isHistoryLoading}
             error={generation.historyError}
             onDelete={generation.deleteOutfit}
