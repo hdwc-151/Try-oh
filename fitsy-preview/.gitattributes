@@ -1,0 +1,33 @@
+.githooks/* text eol=lf
+*.tgz binary
+# Xuống dòng LF cho mọi tệp văn bản, kể cả khi checkout trên Windows: Render và CI chạy Linux,
+# và diff không còn lẫn thay đổi CRLF/LF giữa các máy (ghi đè core.autocrlf của từng máy).
+* text=auto eol=lf
+
+# Script chỉ chạy trên Windows cần CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Tệp nhị phân: không đổi xuống dòng, không diff/merge theo dòng.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.avif binary
+*.mp4 binary
+*.mov binary
+*.webm binary
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary
+*.sqlite binary
+*.xlsx binary
+*.pdf binary
+*.zip binary
+*.jar binary
+*.keystore binary
+*.jks binary

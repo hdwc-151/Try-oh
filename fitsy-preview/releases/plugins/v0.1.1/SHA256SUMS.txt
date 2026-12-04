@@ -1,0 +1,3 @@
+471d9fd6f936f70120b202233d76018f9c4fdef6c58a96a656ea2e0575d89d75  hdwc-151-camera-exposure-0.1.1.tgz
+7f35ce46ca6e09bb4f19c99a4416b07a06c61bf5f2452c9a32be862ca49e747a  hdwc-151-reference-image-encoder-0.1.1.tgz
+08f22bcfe8babe07ef6c09a0ac5f5ceb0e78faa66714765ae24feb22db331db5  hdwc-151-wardrobe-insights-0.1.1.tgz

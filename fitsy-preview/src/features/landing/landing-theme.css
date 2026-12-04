@@ -1,0 +1,57 @@
+.fitsy-landing {
+  --fitsy-landing-font: Inter, system-ui, sans-serif;
+  --fitsy-base: #efeae2;
+  --fitsy-surface: #faf8f4;
+  --fitsy-raised: #fffdf8;
+  --fitsy-pill: #eee6db;
+  --fitsy-muted: #61564d;
+  --fitsy-line: #b4a99b;
+  --fitsy-accent: #77502b;
+  --fitsy-accent-bg: #f0e4d4;
+  background-color: var(--fitsy-base);
+  font-family: var(--fitsy-landing-font);
+}
+
+.fitsy-landing[data-night='true'] {
+  --fitsy-base: #2b221c;
+  --fitsy-surface: #312820;
+  --fitsy-raised: #3d3229;
+  --fitsy-pill: #4b3c30;
+  --fitsy-muted: #d5c7b9;
+  --fitsy-line: #8e7a68;
+  --fitsy-accent: #edc88d;
+  --fitsy-accent-bg: #584333;
+}
+
+.fitsy-landing .fitsy-piece-pill {
+  align-self: flex-start;
+  max-inline-size: 100%;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.65rem;
+  background-color: var(--fitsy-pill);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.fitsy-landing[lang='zh-Hant'] {
+  --fitsy-landing-font: 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', system-ui, sans-serif;
+}
+
+.fitsy-landing .font-display {
+  font-family: var(--fitsy-landing-font);
+}
+
+.fitsy-landing[lang='zh-Hant'] :is(h1, h2, h3, button, label) {
+  letter-spacing: normal;
+}
+
+.fitsy-landing [id] {
+  scroll-margin-top: 70px;
+}
+
+.fitsy-landing button:focus-visible,
+.fitsy-landing select:focus-visible {
+  outline: 2px solid var(--fitsy-accent);
+  outline-offset: 2px;
+}
