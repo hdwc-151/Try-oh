@@ -18,7 +18,7 @@ import type { SavedOutfit } from '../../types/fitting-room'
 import { AvatarCropModal } from './AvatarCropModal'
 import { ImageLightbox } from '../../shared/components/ImageLightbox'
 import { Avatar } from '../../shared/components/Avatar'
-import { thumbnailProps } from '../../services/image-url'
+import { ProtectedImage } from '../../shared/components/ProtectedImage'
 import type { OutfitPolicy, SocialPerson, SocialPoll, SocialPost } from '../../../server/social/types'
 import { ProfileFeed } from '../social/ProfileFeed'
 import { FollowListModal } from '../social/FollowListModal'
@@ -349,8 +349,9 @@ export function ProfilePage({
                   key={outfit.id}
                   className="group relative aspect-[4/5] overflow-hidden rounded-2xl border border-black/[0.08] bg-white dark:bg-panel transition hover:border-black/25"
                 >
-                  <img
-                    {...thumbnailProps(outfit.frontImageUrl)}
+                  <ProtectedImage
+                    src={outfit.frontImageUrl}
+                    thumbnail
                     alt={`Bộ ảnh lookbook ${index + 1}`}
                     loading="lazy"
                     decoding="async"

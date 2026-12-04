@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import type { Server } from 'node:http'
+import { randomUUID } from 'node:crypto'
 import sharp from 'sharp'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createApp } from './app.js'
@@ -23,6 +24,9 @@ describe('HTTP API', () => {
   let server: Server
   let baseUrl: string
   let cookie: string
+  let ownerId: string
+  let savedLooks: SqliteUserDataRepository
+  let storedImages: ImageStorage
   let failDeletes: boolean
   let closers: Array<() => void>
 
@@ -32,6 +36,7 @@ describe('HTTP API', () => {
     const authStore = new AuthStore(databasePath)
     const garments = new SqliteGarmentRepository(databasePath)
     const userData = new SqliteUserDataRepository(databasePath)
+    savedLooks = userData
     const disk = new LocalImageStorage(path.join(directory, 'uploads'))
     await disk.ensureReady()
     failDeletes = false
@@ -47,6 +52,7 @@ describe('HTTP API', () => {
         await disk.delete(key)
       },
     }
+    storedImages = images
     const app = createApp(garments, userData, images, path.join(directory, 'uploads'), new MockImageProvider(0), new AuthService(authStore))
     server = app.listen(0)
     baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
@@ -58,6 +64,7 @@ describe('HTTP API', () => {
       body: JSON.stringify({ email: 'user@example.com', displayName: 'User', password: 'password-123' }),
     })
     expect(registered.status).toBe(201)
+    ownerId = (await registered.json() as { user: { id: string } }).user.id
     cookie = registered.headers.getSetCookie().map(value => value.split(';')[0]).join('; ')
   })
 
@@ -101,6 +108,46 @@ describe('HTTP API', () => {
   it('ignores a cookie with a broken escape sequence instead of failing the request', async () => {
     const response = await fetch(`${baseUrl}/api/garments`, { headers: { Cookie: 'fitting_room_session=%E0%A4%A' } })
     expect(response.status).toBe(401)
+  })
+
+  it('recovers both saved photos from stable keys and preserves authentication for web and app', async () => {
+    const png = await sharp({ create: { width: 80, height: 100, channels: 3, background: '#af5933' } }).png().toBuffer()
+    const frontKey = await storedImages.save(png, 'image/png')
+    const backKey = await storedImages.save(png, 'image/png')
+    const record = {
+      id: randomUUID(), frontImageKey: frontKey, backImageKey: backKey,
+      frontImageUrl: 'https://old.example/expired-front.webp', backImageUrl: null,
+      title: 'Bộ thử', garmentIds: [], createdAt: new Date().toISOString(),
+    }
+    savedLooks.saveOutfit(ownerId, record)
+    savedLooks.renameOutfit(ownerId, record.id, record.title)
+    savedLooks.upsertTryOnResult(ownerId, {
+      angle: 'front', imageKey: frontKey, imageUrl: record.frontImageUrl, createdAt: record.createdAt,
+    })
+    const mockUrl = '/api/mock-images/back.svg?seed=aabbccddeeff'
+    savedLooks.upsertTryOnResult(ownerId, { angle: 'back', imageKey: null, imageUrl: mockUrl, createdAt: record.createdAt })
+    const token = decodeURIComponent(cookie.split(';')[0]!.split('=')[1]!)
+    const appHeaders = { Authorization: 'Bearer ' + token }
+    const front = storedImages.publicUrl(frontKey)
+    const back = storedImages.publicUrl(backKey)
+    const outfitPath = '/api/generations/outfits?q=bo+thu&angle=complete'
+    for (const headers of [{ Cookie: cookie }, appHeaders]) {
+      const result = await fetch(baseUrl + outfitPath, { headers })
+      expect(await result.json()).toMatchObject({ items: [{ id: record.id, frontImageUrl: front, backImageUrl: back }] })
+      for (const url of [front + '?proxy=1', back + '?proxy=1', mockUrl]) {
+        const response = await fetch(baseUrl + url, { headers })
+        expect(response.status).toBe(200)
+        expect(response.headers.get('content-type')).toMatch(/^image\//)
+        expect((await response.arrayBuffer()).byteLength).toBeGreaterThan(10)
+      }
+    }
+    const results = await fetch(baseUrl + '/api/generations/results', { headers: appHeaders })
+    expect((await results.json()).items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ angle: 'front', imageUrl: front }),
+      expect.objectContaining({ angle: 'back', imageUrl: mockUrl }),
+    ]))
+    expect((await fetch(baseUrl + front + '?proxy=1')).status).toBe(401)
+    expect((await fetch(baseUrl + mockUrl)).status).toBe(401)
   })
 
   it('serves a cached WebP thumbnail for ?w= and never exposes thumbnail keys directly', async () => {

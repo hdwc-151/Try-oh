@@ -5,6 +5,7 @@ import { isWardrobeLanguage, type WardrobeLanguage } from '../../../src/shared/w
 const key = 'fitsy.wardrobe-language';
 let language: WardrobeLanguage = 'vi';
 let initialized = false;
+let reading = false;
 let pendingWrite = Promise.resolve();
 const listeners = new Set<() => void>();
 
@@ -21,7 +22,8 @@ function publish(next: WardrobeLanguage) {
 export function useWardrobeLanguage() {
   const selected = useSyncExternalStore(subscribe, () => language, () => language);
   useEffect(() => {
-    if (initialized) return;
+    if (initialized || reading) return;
+    reading = true;
     void authStorage.getItem(key).then(saved => {
       if (initialized) return;
       initialized = true;

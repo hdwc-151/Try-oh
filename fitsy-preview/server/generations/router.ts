@@ -12,6 +12,7 @@ import { AuthError } from '../auth/auth-service.js'
 import { matchOutfits } from '../closet-search/match.js'
 import { pageMetadata, parseClosetQuery, parsePagination } from '../http/pagination.js'
 import { isSavedOutfitId } from '../user-data/saved-outfit.js'
+import type { TryOnResultRecord } from '../user-data/try-on-result.js'
 import { discardImages, ImmediateStorageCleanup, type StorageCleanup } from '../storage/storage-cleanup.js'
 
 const MAX_GARMENTS_PER_GENERATION = 8
@@ -38,9 +39,18 @@ export function createGenerationRouter(
     message: 'Bạn đã dùng hết lượt tạo ảnh trong khoảng thời gian này. Vui lòng thử lại sau.',
   })
 
-  const toResponse = (item: { angle: TryOnAngle; imageUrl: string; createdAt: string }) => ({
+  const imageUrl = <T extends string | null>(key: string | null, savedUrl: T) => {
+    if (!key) return savedUrl
+    try {
+      return images.publicUrl(key)
+    } catch {
+      // A record may still refer to a different storage backend after migration.
+      return savedUrl
+    }
+  }
+  const toResponse = (item: TryOnResultRecord) => ({
     angle: item.angle,
-    imageUrl: item.imageUrl,
+    imageUrl: imageUrl(item.imageKey, item.imageUrl),
     createdAt: item.createdAt,
   })
   const outfitLimit = async (user: Express.Request['authUser']) =>
@@ -75,7 +85,14 @@ export function createGenerationRouter(
       if (query && angle !== undefined && angle !== 'complete' && angle !== 'front-only') {
         throw new AuthError(400, 'Bộ lọc góc ảnh không hợp lệ.')
       }
-      let outfits = await userData.listSavedOutfits(userId, query ? undefined : page)
+      let outfits = (await userData.listSavedOutfits(userId, query ? undefined : page)).map(outfit => ({
+        id: outfit.id,
+        frontImageUrl: imageUrl(outfit.frontImageKey, outfit.frontImageUrl),
+        backImageUrl: imageUrl(outfit.backImageKey, outfit.backImageUrl),
+        garmentIds: outfit.garmentIds,
+        createdAt: outfit.createdAt,
+        title: outfit.title,
+      }))
       let total = outfits.length
       if (query) {
         const available = angle === 'complete' ? outfits.filter(outfit => outfit.backImageUrl)
@@ -88,14 +105,7 @@ export function createGenerationRouter(
         total = await userData.countSavedOutfits(userId)
       }
       response.json({
-        items: outfits.map((outfit) => ({
-          id: outfit.id,
-          frontImageUrl: outfit.frontImageUrl,
-          backImageUrl: outfit.backImageUrl,
-          garmentIds: outfit.garmentIds,
-          createdAt: outfit.createdAt,
-          title: outfit.title,
-        })),
+        items: outfits,
         ...pageMetadata(page?.offset ?? 0, outfits.length, total),
       })
     } catch (error) {
@@ -197,9 +207,8 @@ export function createGenerationRouter(
         return images.publicUrl(key)
       })
       const previousResults = await userData.listTryOnResults(userId)
-      const frontReference = angle === 'front'
-        ? undefined
-        : previousResults.find((item) => item.angle === 'front')?.imageUrl
+      const priorFront = angle === 'back' ? previousResults.find((item) => item.angle === 'front') : undefined
+      const frontReference = priorFront ? imageUrl(priorFront.imageKey, priorFront.imageUrl) : undefined
       if (angle !== 'front' && !frontReference) {
         response.status(409).json({ message: 'Cần tạo ảnh TRƯỚC thành công trước.' })
         return

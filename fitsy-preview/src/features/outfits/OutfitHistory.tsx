@@ -6,13 +6,15 @@ import { ArrowLeft, CalendarDays, Images, LoaderCircle, Maximize2, Pencil, Spark
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { SocialSnapshot } from '../../../server/social/types'
-import { getOutfitCustomizations, removeOutfitCustomization, saveOutfitCustomization, type OutfitCustomization } from '../../services/outfit-customizations'
+import { applyOutfitCustomization, getOutfitCustomizations, removeOutfitCustomization, saveOutfitCustomization, type OutfitCustomization } from '../../services/outfit-customizations'
 import { socialApi } from '../../services/social-api'
 import { MAX_SAVED_OUTFITS, type SavedOutfit, type Garment } from '../../types/fitting-room'
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog'
 import { EditOutfitModal } from './EditOutfitModal'
 import { ImageLightbox } from '../../shared/components/ImageLightbox'
-import { thumbnailProps } from '../../services/image-url'
+import { ProtectedImage } from '../../shared/components/ProtectedImage'
+import { imagePreviewText } from '../../shared/wardrobe/image-preview'
+import { useWebLanguage } from '../../shared/wardrobe/use-web-language'
 
 type OutfitHistoryProps = {
   outfits: SavedOutfit[]
@@ -42,6 +44,8 @@ export function OutfitHistory({
   onEditInFitting,
   maxSavedOutfits = MAX_SAVED_OUTFITS,
 }: OutfitHistoryProps) {
+  const { language } = useWebLanguage()
+  const imageCopy = imagePreviewText[language]
   const [social, setSocial] = useState<SocialSnapshot | null>(null)
   useEffect(() => {
     let active = true
@@ -53,6 +57,14 @@ export function OutfitHistory({
 
   const [preview, setPreview] = useState<SavedOutfit | null>(null)
   const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(null)
+  useEffect(() => {
+    if (!preview || lightbox) return
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPreview(null)
+    }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [preview, lightbox])
   const [customizations, setCustomizations] = useState<Record<string, OutfitCustomization>>(() => getOutfitCustomizations())
   useEffect(() => {
     let active = true
@@ -126,7 +138,7 @@ export function OutfitHistory({
       setCustomizations(getOutfitCustomizations())
     } else if (angle === 'front') {
       if (currentBack) {
-        saveOutfitCustomization(id, { frontImageUrl: currentBack, backImageUrl: null })
+        saveOutfitCustomization(id, { showBackAsFront: true, frontImageUrl: undefined, backImageUrl: null })
         if (onUpdateOutfit) onUpdateOutfit(id, { frontImageUrl: currentBack, backImageUrl: null })
         setCustomizations(getOutfitCustomizations())
       }
@@ -147,7 +159,7 @@ export function OutfitHistory({
         <div className="flex flex-col gap-4 border-b border-black/[0.055] px-6 py-6 sm:flex-row sm:items-end sm:justify-between sm:px-8 sm:py-8">
           <div>
             <h2 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">Bộ đồ của tôi</h2>
-            <div className="mt-3 flex flex-wrap gap-3 text-xs font-semibold text-sage-800">
+            <div className="mt-3 flex flex-wrap gap-3 text-xs font-semibold text-sage-800 dark:text-sage-200">
               <a href="/bang-tin?compose=1" className="underline">Tải outfit →</a>
             </div>
           </div>
@@ -226,8 +238,7 @@ export function OutfitHistory({
                 const defaultTitle = `Bộ thử ${outfits.length - index}`
                 const custom = customizations[outfit.id]
                 const displayTitle = (outfit.title ?? custom?.title) || defaultTitle
-                const frontImageUrl = custom?.frontImageUrl || outfit.frontImageUrl
-                const backImageUrl = custom?.backImageUrl !== undefined ? custom.backImageUrl : outfit.backImageUrl
+                const { frontImageUrl, backImageUrl } = applyOutfitCustomization(outfit, custom)
 
                 return (
                   <article
@@ -257,15 +268,16 @@ export function OutfitHistory({
                             }}
                             aria-label={`Phóng to ${displayTitle} mặt trước`}
                           >
-                            <img
-                              {...thumbnailProps(frontImageUrl)}
-                              alt="Ảnh mặt trước"
+                            <ProtectedImage
+                              src={frontImageUrl}
+                              thumbnail
+                              alt={imageCopy.front}
                               loading="lazy"
                               decoding="async"
                               className="h-full w-full object-contain transition-transform duration-300 ease-out group-hover/img:scale-105"
                             />
-                            <span className="absolute left-2.5 top-2.5 rounded-full bg-ink/75 px-2.5 py-1 text-[9px] font-bold tracking-wider text-white backdrop-blur-md">
-                              TRƯỚC
+                            <span className="absolute left-2.5 top-2.5 rounded-full bg-black/75 px-2.5 py-1 text-[10px] font-semibold text-white">
+                              {imageCopy.front}
                             </span>
                             <span className="absolute bottom-2.5 right-2.5 grid size-8 place-items-center rounded-xl bg-white/95 text-ink opacity-0 shadow-md backdrop-blur-md transition-all duration-200 group-hover/img:opacity-100 hover:scale-110">
                               <Maximize2 size={13} />
@@ -285,15 +297,16 @@ export function OutfitHistory({
                             }}
                             aria-label={`Phóng to ${displayTitle} mặt sau`}
                           >
-                            <img
+                            <ProtectedImage
                               src={backImageUrl}
-                              alt="Ảnh mặt sau"
+                              thumbnail
+                              alt={imageCopy.back}
                               loading="lazy"
                               decoding="async"
                               className="h-full w-full object-contain transition-transform duration-300 ease-out group-hover/img:scale-105"
                             />
-                            <span className="absolute left-2.5 top-2.5 rounded-full bg-ink/75 px-2.5 py-1 text-[9px] font-bold tracking-wider text-white backdrop-blur-md">
-                              SAU
+                            <span className="absolute left-2.5 top-2.5 rounded-full bg-black/75 px-2.5 py-1 text-[10px] font-semibold text-white">
+                              {imageCopy.back}
                             </span>
                             <span className="absolute bottom-2.5 right-2.5 grid size-8 place-items-center rounded-xl bg-white/95 text-ink opacity-0 shadow-md backdrop-blur-md transition-all duration-200 group-hover/img:opacity-100 hover:scale-110">
                               <Maximize2 size={13} />
@@ -314,15 +327,16 @@ export function OutfitHistory({
                           }}
                           aria-label={`Phóng to ${displayTitle} mặt trước`}
                         >
-                          <img
-                            {...thumbnailProps(frontImageUrl)}
-                            alt="Ảnh mặt trước"
+                          <ProtectedImage
+                            src={frontImageUrl}
+                            thumbnail
+                            alt={imageCopy.front}
                             loading="lazy"
                             decoding="async"
                             className="h-full w-full object-contain transition-transform duration-300 ease-out group-hover/img:scale-105"
                           />
-                          <span className="absolute left-2.5 top-2.5 rounded-full bg-ink/75 px-2.5 py-1 text-[9px] font-bold tracking-wider text-white backdrop-blur-md">
-                            TRƯỚC
+                          <span className="absolute left-2.5 top-2.5 rounded-full bg-black/75 px-2.5 py-1 text-[10px] font-semibold text-white">
+                            {imageCopy.front}
                           </span>
                           <span className="absolute bottom-2.5 right-2.5 grid size-8 place-items-center rounded-xl bg-white/95 text-ink opacity-0 shadow-md backdrop-blur-md transition-all duration-200 group-hover/img:opacity-100 hover:scale-110">
                             <Maximize2 size={13} />
@@ -335,8 +349,15 @@ export function OutfitHistory({
                     <div className="flex items-center justify-between border-t border-black/[0.05] px-4 py-3 sm:px-5">
                       <div>
                         <div className="flex items-center gap-2">
-                          <h4 className="font-display text-sm font-bold tracking-tight text-ink sm:text-base">
-                            {displayTitle}
+                          <h4 className="min-w-0 font-display text-sm font-bold tracking-tight text-ink sm:text-base">
+                            <button
+                              type="button"
+                              onClick={() => setPreview(outfit)}
+                              aria-label={imageCopy.gallery + ': ' + displayTitle}
+                              className="break-words rounded text-left underline-offset-4 hover:underline focus-visible:underline"
+                            >
+                              {displayTitle}
+                            </button>
                           </h4>
                           <span
                             className={
@@ -421,11 +442,7 @@ export function OutfitHistory({
       {/* Modal Chỉnh sửa bộ thử */}
       {editingOutfit && (() => {
         const custom = customizations[editingOutfit.id]
-        const resolvedEditingOutfit: SavedOutfit = {
-          ...editingOutfit,
-          frontImageUrl: custom?.frontImageUrl || editingOutfit.frontImageUrl,
-          backImageUrl: custom?.backImageUrl !== undefined ? custom.backImageUrl : editingOutfit.backImageUrl,
-        }
+        const resolvedEditingOutfit = applyOutfitCustomization(editingOutfit, custom)
         const outfitIndex = outfits.findIndex((o) => o.id === editingOutfit.id)
         const defaultTitle = `Bộ thử ${outfitIndex !== -1 ? outfits.length - outfitIndex : ''}`
         const policy = social?.policies.find((item) => item.outfitId === editingOutfit.id)
@@ -437,6 +454,7 @@ export function OutfitHistory({
             currentTitle={(editingOutfit.title ?? custom?.title) || undefined}
             currentVisibility={policy?.visibility ?? social?.me.defaultVisibility ?? 'private'}
             currentGroupIds={policy?.groupIds ?? []}
+            zoomOpen={Boolean(lightbox)}
             groups={social?.groups ?? []}
             onClose={() => setEditingOutfit(null)}
             onSave={handleSaveOutfit}
@@ -451,8 +469,7 @@ export function OutfitHistory({
       {preview && (() => {
         const custom = customizations[preview.id]
         const previewTitle = (preview.title ?? custom?.title) || formatDate(preview.createdAt)
-        const previewFront = custom?.frontImageUrl || preview.frontImageUrl
-        const previewBack = custom?.backImageUrl !== undefined ? custom.backImageUrl : preview.backImageUrl
+        const { frontImageUrl: previewFront, backImageUrl: previewBack } = applyOutfitCustomization(preview, custom)
 
         return createPortal(
           <div
@@ -463,15 +480,11 @@ export function OutfitHistory({
             <section
               role="dialog"
               aria-modal="true"
-              aria-label="Xem bộ ảnh"
+              aria-label={imageCopy.gallery}
               className="relative max-h-[100dvh] w-full max-w-4xl overflow-y-auto border border-white/10 bg-[#16171b] shadow-2xl sm:max-h-[92dvh] sm:rounded-[32px]"
             >
               <div className="flex items-center justify-between border-b border-white/10 px-6 py-4 text-white">
-                <div className="flex items-center gap-2.5">
-                  <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-white/50">Atelier Preview</span>
-                  <span className="text-white/20">·</span>
-                  <span className="text-xs font-semibold text-white/80">{previewTitle}</span>
-                </div>
+                <h2 className="min-w-0 break-words text-sm font-semibold">{previewTitle}</h2>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
@@ -486,10 +499,11 @@ export function OutfitHistory({
                     <Pencil size={15} />
                   </button>
                   <button
+                    autoFocus
                     type="button"
                     onClick={() => setPreview(null)}
                     className="grid size-9 place-items-center rounded-full bg-white/10 text-white/70 transition hover:bg-white/20 hover:text-white"
-                    aria-label="Đóng"
+                    aria-label={imageCopy.close}
                   >
                     <X size={18} />
                   </button>
@@ -497,33 +511,37 @@ export function OutfitHistory({
               </div>
 
               <div className={'grid gap-px bg-white/10 ' + (previewBack ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1 max-w-lg mx-auto')}>
-                <div
+                <button
+                  type="button"
                   className="group/p relative aspect-[4/5] cursor-zoom-in bg-[#111215]"
-                  onClick={() => setLightbox({ src: previewFront, alt: `${previewTitle} - Góc trước` })}
+                  aria-label={imageCopy.zoom + ' (' + imageCopy.front + ')'}
+                  onClick={() => setLightbox({ src: previewFront, alt: imageCopy.front })}
                 >
-                  <img src={previewFront} alt="Ảnh mặt trước phóng to" className="h-full w-full object-contain" />
+                  <ProtectedImage src={previewFront} alt={imageCopy.front} className="h-full w-full object-contain" />
                   {previewBack && (
-                    <span className="absolute left-4 top-4 rounded-full bg-white/15 px-3 py-1 text-[10px] font-bold text-white backdrop-blur-md">
-                      GÓC TRƯỚC
+                    <span className="absolute left-4 top-4 rounded-full bg-black/75 px-3 py-1 text-[10px] font-semibold text-white">
+                      {imageCopy.front}
                     </span>
                   )}
                   <span className="absolute bottom-3 right-3 grid size-8 place-items-center rounded-xl bg-white/90 text-ink opacity-0 transition group-hover/p:opacity-100">
                     <Maximize2 size={13} />
                   </span>
-                </div>
+                </button>
                 {previewBack && (
-                  <div
+                  <button
+                    type="button"
                     className="group/p relative grid aspect-[4/5] cursor-zoom-in place-items-center bg-[#111215]"
-                    onClick={() => setLightbox({ src: previewBack, alt: `${previewTitle} - Góc sau` })}
+                    aria-label={imageCopy.zoom + ' (' + imageCopy.back + ')'}
+                    onClick={() => setLightbox({ src: previewBack, alt: imageCopy.back })}
                   >
-                    <img src={previewBack} alt="Ảnh mặt sau phóng to" className="h-full w-full object-contain" />
-                    <span className="absolute left-4 top-4 rounded-full bg-white/15 px-3 py-1 text-[10px] font-bold text-white backdrop-blur-md">
-                      GÓC SAU
+                    <ProtectedImage src={previewBack} alt={imageCopy.back} className="h-full w-full object-contain" />
+                    <span className="absolute left-4 top-4 rounded-full bg-black/75 px-3 py-1 text-[10px] font-semibold text-white">
+                      {imageCopy.back}
                     </span>
                     <span className="absolute bottom-3 right-3 grid size-8 place-items-center rounded-xl bg-white/90 text-ink opacity-0 transition group-hover/p:opacity-100">
                       <Maximize2 size={13} />
                     </span>
-                  </div>
+                  </button>
                 )}
               </div>
             </section>

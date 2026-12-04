@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { useFittingRoomStore } from '../../store/useFittingRoomStore'
 import { MAX_SELECTED_GARMENTS, type AngleGenerationState, type Garment, type TryOnAngle } from '../../types/fitting-room'
 import { ImageLightbox } from '../../shared/components/ImageLightbox'
+import { ProtectedImage } from '../../shared/components/ProtectedImage'
 import { thumbnailUrl } from '../../services/image-url'
 
 const angles: Array<{ key: TryOnAngle; label: string; number: string; subLabel: string }> = [
@@ -102,7 +103,7 @@ export function ResultStage({ states, onRegenerate, onSelectImage }: ResultStage
 
                 {state.status === 'success' && state.result ? (
                   <>
-                    <img
+                    <ProtectedImage
                       src={state.result.imageUrl}
                       alt={'Kết quả góc ' + angle.label.toLowerCase()}
                       onClick={() => setLightboxImage({ src: state.result!.imageUrl, alt: `Kết quả ${angle.label}` })}

@@ -1,5 +1,4 @@
-import { Image } from 'expo-image';
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
   Animated,
   type NativeScrollEvent,
@@ -9,10 +8,11 @@ import {
   View,
 } from 'react-native';
 
-import { useAuth } from '@/providers/auth-provider';
-import { protectedImageSource } from '@/services/api-client';
+import { ProtectedImage } from '@/components/protected-image';
+import { useWardrobeLanguage } from '@/hooks/use-wardrobe-language';
 import { haptic } from '@/services/haptics';
 import { colors, radius } from '@/theme';
+import { imagePreviewText } from '../../../src/shared/wardrobe/image-preview';
 
 type Angle = 'front' | 'back';
 /** Tỉ lệ ảnh máy chủ tạo mặc định (4:5); ảnh thật tự đo lại khi tải xong. */
@@ -38,12 +38,13 @@ export function OutfitAngles({
   overlay?: ReactNode;
   compact?: boolean;
 }) {
-  const { session } = useAuth();
+  const { language } = useWardrobeLanguage();
+  const copy = imagePreviewText[language];
   const { width: winWidth } = useWindowDimensions();
   const [angleIndex, setAngleIndex] = useState<0 | 1>(0);
   const [containerWidth, setContainerWidth] = useState(0);
   const [ratios, setRatios] = useState<Record<string, number>>({});
-  const scrollRef = useRef<any>(null);
+  const scrollRef = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
   // Tạo một lần cho mỗi lần mount; dùng useState thay cho ref để React Compiler không phải bỏ qua component.
   const [scrollX] = useState(() => new Animated.Value(0));
 
@@ -54,7 +55,8 @@ export function OutfitAngles({
 
   // Chiều rộng của từng trang ảnh
   const fallbackWidth = compact ? Math.round(winWidth * 0.42) : Math.min(winWidth - 32, 380);
-  const cardWidth = containerWidth > 0 ? containerWidth : fallbackWidth;
+  const cardWidth = Math.max(1, containerWidth || fallbackWidth);
+  const cardHeight = Math.min(cardWidth / ratio, maxHeight ?? Infinity);
 
   // Realtime interpolation cho 2 chấm tròn theo độ lệch scroll
   const dot1Width = scrollX.interpolate({
@@ -104,12 +106,13 @@ export function OutfitAngles({
 
   const renderSingleImage = (imageUri: string, currentAngle: Angle) => {
     const imageEl = (
-      <Image
-        source={protectedImageSource(imageUri, session?.access_token, compact ? 320 : undefined)}
+      <ProtectedImage
+        uri={imageUri}
+        thumbnailWidth={compact ? 320 : undefined}
+        accessibilityLabel={copy[currentAngle]}
         style={{
-          width: '100%',
-          aspectRatio: ratio,
-          maxHeight,
+          width: cardWidth,
+          height: cardHeight,
           borderRadius: compact ? radius.lg : radius.xl,
           backgroundColor: colors.groupedBackground,
         }}
@@ -125,11 +128,11 @@ export function OutfitAngles({
     );
 
     return (
-      <View style={{ width: cardWidth, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ width: cardWidth, height: cardHeight, alignItems: 'center', justifyContent: 'center' }}>
         {onPressImage ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={currentAngle === 'back' ? 'Xem góc sau' : 'Xem góc trước'}
+            accessibilityLabel={copy.zoom + ' (' + copy[currentAngle] + ')'}
             onPress={() => handlePress(imageUri, currentAngle)}
             style={{ width: '100%', alignItems: 'center' }}
           >
@@ -145,7 +148,7 @@ export function OutfitAngles({
   return (
     <View
       onLayout={(e) => {
-        const measuredWidth = Math.round(e.nativeEvent.layout.width);
+        const measuredWidth = Math.floor(e.nativeEvent.layout.width);
         if (measuredWidth > 0 && measuredWidth !== containerWidth) {
           setContainerWidth(measuredWidth);
         }
@@ -160,6 +163,7 @@ export function OutfitAngles({
       <View
         style={{
           width: cardWidth,
+          height: cardHeight,
           maxWidth: '100%',
           borderRadius: compact ? radius.lg : radius.xl,
           overflow: 'hidden',
@@ -187,9 +191,9 @@ export function OutfitAngles({
               [{ nativeEvent: { contentOffset: { x: scrollX } } }],
               {
                 useNativeDriver: false,
-                listener: (e: any) => {
-                  const offsetX = e?.nativeEvent?.contentOffset?.x ?? 0;
-                  const nextIndex = Math.round(offsetX / (cardWidth || 1)) >= 1 ? 1 : 0;
+                listener: (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+                  const offsetX = e.nativeEvent.contentOffset.x;
+                  const nextIndex = Math.round(offsetX / cardWidth) >= 1 ? 1 : 0;
                   if (nextIndex !== angleIndex) {
                     setAngleIndex(nextIndex);
                   }
@@ -197,8 +201,7 @@ export function OutfitAngles({
               }
             )}
             onMomentumScrollEnd={handleMomentumScrollEnd}
-            style={{ width: cardWidth }}
-            contentContainerStyle={{ width: cardWidth * 2 }}
+            style={{ width: cardWidth, height: cardHeight, flexGrow: 0, flexShrink: 0, zIndex: 0 }}
           >
             {renderSingleImage(front, 'front')}
             {renderSingleImage(back, 'back')}
@@ -210,8 +213,11 @@ export function OutfitAngles({
         {/* Khung hình bầu dục (capsule bo tròn 2 đầu hoàn hảo) chứa 2 chấm chỉ báo */}
         {hasBack && (
           <View
+            accessibilityRole="tablist"
+            accessibilityLabel={copy.gallery}
             style={{
               position: 'absolute',
+              zIndex: 1,
               bottom: compact ? 8 : 12,
               alignSelf: 'center',
               flexDirection: 'row',
@@ -228,9 +234,10 @@ export function OutfitAngles({
           >
             <Pressable
               hitSlop={10}
-              accessibilityRole="button"
-              accessibilityLabel="Xem góc trước"
-              onPress={() => scrollToAngle(0)}
+              accessibilityRole="tab"
+              accessibilityLabel={copy.front}
+              aria-selected={showing === 'front'}
+              onPress={event => { event.stopPropagation(); scrollToAngle(0); }}
               style={{ height: '100%', justifyContent: 'center', alignItems: 'center' }}
             >
               <Animated.View
@@ -245,9 +252,10 @@ export function OutfitAngles({
             </Pressable>
             <Pressable
               hitSlop={10}
-              accessibilityRole="button"
-              accessibilityLabel="Xem góc sau"
-              onPress={() => scrollToAngle(1)}
+              accessibilityRole="tab"
+              accessibilityLabel={copy.back}
+              aria-selected={showing === 'back'}
+              onPress={event => { event.stopPropagation(); scrollToAngle(1); }}
               style={{ height: '100%', justifyContent: 'center', alignItems: 'center' }}
             >
               <Animated.View

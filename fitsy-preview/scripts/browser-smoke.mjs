@@ -86,6 +86,50 @@ export async function browserSmoke(base, primary, secondary) {
     await outfitSearch.fill('ao so mi')
     await page.getByText('1 bộ phù hợp', { exact: true }).waitFor()
     await page.screenshot({ path: 'test-results/outfit-search-desktop.png', fullPage: true })
+    const expectLoaded = async (locator, count) => {
+      await locator.first().waitFor({ state: 'visible' })
+      assert.equal(await locator.count(), count)
+      for (const image of await locator.all()) {
+        await image.scrollIntoViewIfNeeded()
+        const dimensions = await image.evaluate(async item => {
+          await item.decode()
+          return [item.naturalWidth, item.naturalHeight, item.clientWidth, item.clientHeight]
+        })
+        assert(dimensions.every(size => size > 0), 'Outfit photo must decode and have a visible frame.')
+      }
+    }
+    const galleryTrigger = page.getByRole('button', { name: /^Xem bộ ảnh:/ })
+    const gallery = page.getByRole('dialog', { name: 'Xem bộ ảnh' })
+    for (const width of [1440, 768, 390, 320]) {
+      await page.setViewportSize({ width, height: 844 })
+      await expectLoaded(page.locator('article').filter({ has: galleryTrigger }).locator('img'), 2)
+      await galleryTrigger.press('Enter')
+      await expectLoaded(gallery.locator('img'), 2)
+      assert.equal(await gallery.evaluate(el => el.scrollWidth > el.clientWidth + 2), false)
+      for (const angle of ['Góc trước', 'Góc sau']) {
+        await gallery.getByRole('button', { name: `Phóng to ảnh (${angle})` }).click()
+        const zoom = page.getByRole('dialog', { name: 'Xem ảnh phóng to' })
+        await expectLoaded(zoom.locator('img'), 1)
+        await page.keyboard.press('Escape')
+        await zoom.waitFor({ state: 'hidden' })
+        assert(await gallery.isVisible(), 'Closing zoom must keep the outfit gallery open.')
+      }
+      if (width === 390) await gallery.screenshot({ path: 'test-results/outfit-gallery-mobile.png' })
+      await page.keyboard.press('Escape')
+      await gallery.waitFor({ state: 'hidden' })
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2), false)
+    }
+    await page.getByRole('button', { name: /^Chỉnh sửa Bộ thử/ }).click()
+    await expectLoaded(page.getByRole('dialog').locator('img'), 2)
+    await page.keyboard.press('Escape')
+    const originalTheme = await page.evaluate(() => localStorage.getItem('fitsy:theme'))
+    await page.evaluate(() => localStorage.setItem('fitsy:theme', 'dark'))
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await galleryTrigger.click()
+    await expectLoaded(gallery.locator('img'), 2)
+    assert(await page.locator('html.dark').count())
+    await gallery.screenshot({ path: 'test-results/outfit-gallery-dark.png' })
+    await page.evaluate(theme => theme ? localStorage.setItem('fitsy:theme', theme) : localStorage.removeItem('fitsy:theme'), originalTheme)
     assert.deepEqual(errors, [], 'The built prototype must not have browser runtime errors.')
     await context.close()
     await landingBrowserSmoke(browser, base)

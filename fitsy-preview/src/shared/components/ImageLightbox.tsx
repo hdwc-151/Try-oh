@@ -1,6 +1,9 @@
 import { X } from 'lucide-react'
 import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
+import { imagePreviewText } from '../wardrobe/image-preview'
+import { useWebLanguage } from '../wardrobe/use-web-language'
+import { ProtectedImage } from './ProtectedImage'
 
 type ImageLightboxProps = {
   open: boolean
@@ -10,6 +13,8 @@ type ImageLightboxProps = {
 }
 
 export function ImageLightbox({ open, src, alt, onClose }: ImageLightboxProps) {
+  const { language } = useWebLanguage()
+  const copy = imagePreviewText[language]
   useEffect(() => {
     if (!open) return
 
@@ -35,11 +40,11 @@ export function ImageLightbox({ open, src, alt, onClose }: ImageLightboxProps) {
       role="presentation"
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}
     >
-      <section role="dialog" aria-modal="true" aria-label="Xem ảnh phóng to" className="relative flex h-[calc(100dvh-1.5rem)] w-full max-w-6xl items-center justify-center overflow-hidden rounded-[24px] bg-[#eeece6] shadow-2xl sm:h-[calc(100dvh-3rem)]">
-        <button autoFocus type="button" onClick={onClose} className="absolute right-3 top-3 z-10 grid size-10 place-items-center rounded-full bg-white/95 text-ink shadow-md backdrop-blur-md transition hover:bg-white" aria-label="Đóng">
+      <section role="dialog" aria-modal="true" aria-label={copy.zoomDialog} className="relative flex h-[calc(100dvh-1.5rem)] w-full max-w-6xl items-center justify-center overflow-hidden rounded-[24px] bg-[#eeece6] shadow-2xl sm:h-[calc(100dvh-3rem)]">
+        <button autoFocus type="button" onClick={onClose} className="absolute right-3 top-3 z-10 grid size-10 place-items-center rounded-full bg-white/95 text-ink shadow-md backdrop-blur-md transition hover:bg-white" aria-label={copy.close}>
           <X size={18} />
         </button>
-        <img src={src} alt={alt} className="max-h-full max-w-full object-contain" />
+        <ProtectedImage src={src} alt={alt} className="h-full w-full object-contain" />
       </section>
     </div>,
     document.body,

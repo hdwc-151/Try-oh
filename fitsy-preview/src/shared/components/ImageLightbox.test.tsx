@@ -20,4 +20,13 @@ describe('ImageLightbox', () => {
     unmount()
     expect(document.body.style.overflow).toBe('')
   })
+
+  it('tries the authenticated original once and reports a missing image', () => {
+    render(<ImageLightbox open src="/uploads/outfit.png" alt="Bộ đồ" onClose={vi.fn()} />)
+
+    fireEvent.error(screen.getByRole('img', { name: 'Bộ đồ' }))
+    expect(new URL((screen.getByRole('img') as HTMLImageElement).src).search).toBe('?proxy=1')
+    fireEvent.error(screen.getByRole('img'))
+    expect(screen.getByRole('status')).toHaveTextContent('Không thể tải ảnh')
+  })
 })

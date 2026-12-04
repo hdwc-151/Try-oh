@@ -1,4 +1,5 @@
 import { fetch as expoFetch } from 'expo/fetch';
+import { authenticatedImageSource, type ImageWidth } from '../../../src/shared/wardrobe/image-preview';
 
 import { AuthSessionTimeoutError, getSessionWithTimeout, supabase } from './supabase';
 
@@ -101,17 +102,6 @@ export async function apiRequest<T>(path: string, init: ApiRequestInit = {}): Pr
  * Nguồn ảnh kèm token. `width` xin ảnh thu nhỏ máy chủ tạo sẵn (`/uploads/:key?w=`) cho các
  * màn lưới, tải nhẹ hơn ảnh gốc nhiều lần; ảnh ngoài (http, file) giữ nguyên.
  */
-export function protectedImageSource(path: string | null | undefined, accessToken?: string, width?: 160 | 320 | 640) {
-  if (!path) return undefined;
-  try {
-    const url = new URL(path, apiBaseUrl + '/');
-    const privateImage = url.origin === new URL(apiBaseUrl).origin && url.pathname.startsWith('/uploads/');
-    if (width && privateImage && !url.search) url.searchParams.set('w', String(width));
-    return {
-      uri: url.toString(),
-      headers: privateImage && accessToken ? { Authorization: 'Bearer ' + accessToken } : undefined,
-    };
-  } catch {
-    return undefined;
-  }
+export function protectedImageSource(path: string | null | undefined, accessToken?: string, width?: ImageWidth) {
+  return path ? authenticatedImageSource(path, apiBaseUrl + '/', accessToken, width) : undefined;
 }

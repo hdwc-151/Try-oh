@@ -165,6 +165,15 @@ try {
   }
 
   if (process.argv.includes('--browser')) {
+    const back = await request('/api/generations/angles/back', json('POST', {
+      garmentIds: [garmentData.id], privacyConfirmed: true,
+    }, { 'Idempotency-Key': randomUUID() }))
+    assert.equal(back.status, 200, await back.clone().text())
+    for (const angle of [firstBody, await back.json()]) {
+      const photo = await request(angle.imageUrl, { headers: appHeaders })
+      assert.equal(photo.status, 200)
+      assert.match(photo.headers.get('content-type'), /image\//)
+    }
     const { browserSmoke } = await import('./browser-smoke.mjs')
     await browserSmoke(base, { cookie, userId: registered.user.id }, { cookie: otherHeaders.Cookie, userId: otherUserId })
   }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { applyOutfitCustomizations, removeOutfitCustomization } from '../../services/outfit-customizations'
+import { removeOutfitCustomization } from '../../services/outfit-customizations'
 import { tryOnApi } from '../../services/try-on-api'
 import { useFittingRoomStore } from '../../store/useFittingRoomStore'
 import { MAX_SAVED_OUTFITS, type AngleGenerationState, type CreditStatus, type SavedOutfit, type TryOnAngle, type TryOnResult } from '../../types/fitting-room'
@@ -32,8 +32,7 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
   const refreshHistory = useCallback(async () => {
     setHistoryError(null)
     try {
-      const raw = await tryOnApi.listOutfits()
-      setHistory(applyOutfitCustomizations(raw))
+      setHistory(await tryOnApi.listOutfits())
     } catch (error) {
       setHistoryError(error instanceof Error ? error.message : 'Không thể tải Bộ đồ của tôi.')
     } finally {
@@ -62,7 +61,7 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
           })
           return next
         })
-        setHistory(applyOutfitCustomizations(outfits))
+        setHistory(outfits)
         setCreditStatus(credits)
       })
       .catch((error: unknown) => {

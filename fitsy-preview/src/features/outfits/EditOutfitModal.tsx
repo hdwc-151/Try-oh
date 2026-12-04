@@ -1,6 +1,9 @@
 import { Check, LoaderCircle, Maximize2, Pencil, Trash2, X } from 'lucide-react'
 import { FormEvent, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { ProtectedImage } from '../../shared/components/ProtectedImage'
+import { imagePreviewText } from '../../shared/wardrobe/image-preview'
+import { useWebLanguage } from '../../shared/wardrobe/use-web-language'
 import type { FriendGroup, OutfitPolicy } from '../../../server/social/types'
 import type { SavedOutfit } from '../../types/fitting-room'
 
@@ -9,6 +12,7 @@ type EditOutfitModalProps = {
   defaultTitle: string
   currentTitle?: string
   currentVisibility: OutfitPolicy['visibility']
+  zoomOpen?: boolean
   currentGroupIds: string[]
   groups: FriendGroup[]
   onClose: () => void
@@ -31,6 +35,7 @@ export function EditOutfitModal({
   defaultTitle,
   currentTitle,
   currentVisibility,
+  zoomOpen,
   currentGroupIds,
   groups,
   onClose,
@@ -39,6 +44,8 @@ export function EditOutfitModal({
   onDeleteOutfit,
   onZoom,
 }: EditOutfitModalProps) {
+  const { language } = useWebLanguage()
+  const imageCopy = imagePreviewText[language]
   const [currentOutfit, setCurrentOutfit] = useState<SavedOutfit | null>(outfit)
   const [title, setTitle] = useState('')
   const [visibility, setVisibility] = useState<OutfitPolicy['visibility']>(currentVisibility)
@@ -60,7 +67,7 @@ export function EditOutfitModal({
   }, [outfit, currentTitle, currentVisibility, currentGroupIds])
 
   useEffect(() => {
-    if (!outfit) return
+    if (!outfit || zoomOpen) return
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (pendingRemoval) {
@@ -72,7 +79,7 @@ export function EditOutfitModal({
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [outfit, onClose, pendingRemoval])
+  }, [outfit, onClose, pendingRemoval, zoomOpen])
 
   if (!currentOutfit) return null
 
@@ -192,13 +199,13 @@ export function EditOutfitModal({
             <div className={'grid gap-3 ' + (hasBack ? 'grid-cols-2' : 'max-w-[240px] mx-auto')}>
               {/* Front view */}
               <div className="group relative h-44 w-full overflow-hidden rounded-2xl bg-[#eeece6] transition sm:h-56">
-                <img
+                <ProtectedImage
                   src={currentOutfit.frontImageUrl}
-                  alt="Góc trước"
+                  alt={imageCopy.front}
                   className="size-full object-contain transition-transform duration-200 group-hover:scale-105"
                 />
-                <span className="absolute left-2.5 top-2.5 rounded-full bg-ink/75 px-2.5 py-0.5 text-[9px] font-bold tracking-wider text-white backdrop-blur-md">
-                  TRƯỚC
+                <span className="absolute left-2.5 top-2.5 rounded-full bg-black/75 px-2.5 py-1 text-[10px] font-semibold text-white">
+                  {imageCopy.front}
                 </span>
 
                 {/* Action buttons on image */}
@@ -229,13 +236,13 @@ export function EditOutfitModal({
               {/* Back view if exists */}
               {hasBack && currentOutfit.backImageUrl && (
                 <div className="group relative h-44 w-full overflow-hidden rounded-2xl bg-[#eeece6] transition sm:h-56">
-                  <img
+                  <ProtectedImage
                     src={currentOutfit.backImageUrl}
-                    alt="Góc sau"
+                    alt={imageCopy.back}
                     className="size-full object-contain transition-transform duration-200 group-hover:scale-105"
                   />
-                  <span className="absolute left-2.5 top-2.5 rounded-full bg-ink/75 px-2.5 py-0.5 text-[9px] font-bold tracking-wider text-white backdrop-blur-md">
-                    SAU
+                  <span className="absolute left-2.5 top-2.5 rounded-full bg-black/75 px-2.5 py-1 text-[10px] font-semibold text-white">
+                    {imageCopy.back}
                   </span>
 
                   {/* Action buttons on image */}
