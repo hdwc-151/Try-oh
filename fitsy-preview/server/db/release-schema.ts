@@ -11,10 +11,11 @@ export async function verifyReleaseSchema(pool: PostgresPool): Promise<void> {
       to_regclass('public.user_reports_reporter_idx') IS NOT NULL AS reporter_index,
       to_regclass('public.user_reports_resolved_by_idx') IS NOT NULL AS resolver_index,
       EXISTS (SELECT FROM information_schema.columns WHERE table_schema='public' AND table_name='payment_orders' AND column_name='bank_transfer_details') AS transfer_details,
-      to_regclass('public.payment_orders_pending_bank_transfer') IS NOT NULL AS pending_transfer_index
+      to_regclass('public.payment_orders_pending_bank_transfer') IS NOT NULL AS pending_transfer_index,
+      EXISTS (SELECT FROM information_schema.columns WHERE table_schema='public' AND table_name='shop_products' AND column_name='shopping_details') AS shop_details
   `)
   const missing = Object.entries(rows[0] ?? {}).filter(([, present]) => present !== true).map(([name]) => name)
-  if (!rows.length || missing.length) throw new Error('Missing Fitsy schema capabilities: ' + missing.join(', ') + '. Check migrations 015, 016, 017 and 027.')
+  if (!rows.length || missing.length) throw new Error('Missing Fitsy schema capabilities: ' + missing.join(', ') + '. Check migrations 015, 016, 017, 027 and 028.')
   const access = await pool.query(`
     SELECT
       NOT EXISTS (SELECT FROM information_schema.table_privileges WHERE table_schema='public' AND table_name='generation_requests'

@@ -2,11 +2,12 @@ import { Search, X } from 'lucide-react'
 import { useRef } from 'react'
 import { MAX_CLOSET_QUERY_LENGTH } from '../../../server/closet-search/match'
 
-export function SearchField({ label, placeholder, value, onChange }: {
+export function SearchField({ label, placeholder, value, onChange, clearLabel = 'Xóa từ khóa' }: {
   label: string
   placeholder: string
   value: string
   onChange: (value: string) => void
+  clearLabel?: string
 }) {
   const input = useRef<HTMLInputElement>(null)
 
@@ -32,7 +33,7 @@ export function SearchField({ label, placeholder, value, onChange }: {
         className="min-h-11 w-full min-w-0 rounded-2xl border border-black/15 bg-white py-2 pl-10 pr-12 text-base text-ink placeholder:text-ink/55 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sage-700 sm:text-sm [&::-webkit-search-cancel-button]:hidden"
       />
       {value && (
-        <button type="button" aria-label="Xóa từ khóa" onClick={clear}
+        <button type="button" aria-label={clearLabel} onClick={clear}
           className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-r-2xl text-ink/65 hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-sage-700">
           <X aria-hidden="true" size={18} />
         </button>

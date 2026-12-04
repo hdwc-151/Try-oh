@@ -1,4 +1,5 @@
-import type { ShopProductEdit, ShopProductInput } from './types.js'
+import { GARMENT_CATEGORIES } from '../garments/garment.js'
+import { shopCollections, shopDetailTextLimits, type ShopDetailField, type ShopProductDetails, type ShopProductEdit, type ShopProductInput } from './types.js'
 
 /*
  * Kiểm tra dữ liệu sản phẩm do admin/KOC nhập tay hoặc import từ file của portal affiliate.
@@ -82,17 +83,50 @@ export const normalizeSubId = (value: unknown): string | null => {
   return raw
 }
 
-/** Sửa sản phẩm: chỉ tên, giá, ảnh. Ô nào gửi lên trống thì xoá giá/ảnh; tên không được trống. */
+export function parseShopProductDetails(raw: unknown): ShopProductDetails | null {
+  if (raw === null) return null
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new ShopInputError('Thông tin sản phẩm không hợp lệ.')
+  const input = raw as Record<string, unknown>
+  const details: ShopProductDetails = {}
+  for (const field of Object.keys(shopDetailTextLimits) as ShopDetailField[]) {
+    const value = input[field]
+    if (value === undefined || value === null || value === '') continue
+    if (typeof value !== 'string') throw new ShopInputError('Mô tả sản phẩm phải là văn bản.')
+    const normalized = value.replace(/\s+/g, ' ').trim()
+    if (normalized.length > shopDetailTextLimits[field] || /[\p{Cc}\p{Cf}]/u.test(normalized)) {
+      throw new ShopInputError('Mô tả sản phẩm quá dài hoặc có ký tự không hợp lệ.')
+    }
+    if (normalized) details[field] = normalized
+  }
+  if (input.collection !== undefined && input.collection !== '') {
+    const collection = shopCollections.find(value => value === input.collection)
+    if (!collection) throw new ShopInputError('Nhóm khám phá không hợp lệ.')
+    if (collection === 'local-workshop' && (!details.maker || !details.origin)) {
+      throw new ShopInputError('Sản phẩm từ xưởng địa phương cần tên xưởng và nơi sản xuất.')
+    }
+    details.collection = collection
+  }
+  if (input.garmentCategory !== undefined && input.garmentCategory !== '') {
+    const category = GARMENT_CATEGORIES.find(value => value === input.garmentCategory)
+    if (!category) throw new ShopInputError('Nhóm trang phục không hợp lệ.')
+    details.garmentCategory = category
+  }
+  return Object.keys(details).length > 0 ? details : null
+}
+
+/** Giá và ảnh trống sẽ bị xóa. Nếu phiên bản cũ không gửi details thì giữ dữ liệu hiện tại. */
 export const parseShopProductEdit = (body: Record<string, unknown>): ShopProductEdit => ({
   title: normalizeTitle(body.title),
   priceVnd: normalizePrice(body.priceVnd),
   imageUrl: normalizeImageUrl(body.imageUrl),
+  ...(Object.hasOwn(body, 'details') ? { details: parseShopProductDetails(body.details) } : {}),
 })
 
-export const parseShopProductInput =(body: Record<string, unknown>): ShopProductInput => ({
+export const parseShopProductInput = (body: Record<string, unknown>): ShopProductInput => ({
   affiliateUrl: normalizeAffiliateUrl(body.affiliateUrl),
   title: normalizeTitle(body.title),
   priceVnd: normalizePrice(body.priceVnd),
   imageUrl: normalizeImageUrl(body.imageUrl),
   subId: normalizeSubId(body.subId),
+  ...(Object.hasOwn(body, 'details') ? { details: parseShopProductDetails(body.details) } : {}),
 })

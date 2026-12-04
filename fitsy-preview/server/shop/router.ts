@@ -25,6 +25,7 @@ const toPublic = (product: ShopProduct) => ({
   priceVnd: product.priceVnd,
   imageUrl: product.imageUrl,
   buyUrl: `/go/${product.id}`,
+  ...(product.details ? { details: product.details } : {}),
 })
 
 const importUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_IMPORT_BYTES, files: 1 } })

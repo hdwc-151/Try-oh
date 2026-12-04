@@ -1,5 +1,6 @@
 import Database from 'better-sqlite3'
 import type { ShopProductRepository } from './product-repository.js'
+import { parseShopProductDetails } from './product-input.js'
 import type { ManagedShopProduct, NewShopProduct, ShopProduct, ShopProductEdit, ShopProductStatus } from './types.js'
 
 type Row = {
@@ -14,7 +15,13 @@ type Row = {
   status: ShopProductStatus
   created_at: string
   updated_at: string
+  shopping_details: string | null
   click_count?: number
+}
+
+function readDetails(value: string | null) {
+  if (!value) return null
+  try { return parseShopProductDetails(JSON.parse(value)) } catch { return null }
 }
 
 const fromRow = (row: Row): ShopProduct => ({
@@ -29,6 +36,7 @@ const fromRow = (row: Row): ShopProduct => ({
   status: row.status,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
+  ...(row.shopping_details ? { details: readDetails(row.shopping_details) } : {}),
 })
 
 export class SqliteShopProductRepository implements ShopProductRepository {
@@ -49,7 +57,8 @@ export class SqliteShopProductRepository implements ShopProductRepository {
       sub_id TEXT,
       status TEXT NOT NULL DEFAULT 'active',
       created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
+      updated_at TEXT NOT NULL,
+      shopping_details TEXT
     );
     CREATE UNIQUE INDEX IF NOT EXISTS shop_products_owner_url_idx ON shop_products(owner_id, affiliate_url);
     CREATE INDEX IF NOT EXISTS shop_products_status_created_idx ON shop_products(status, created_at);
@@ -61,6 +70,12 @@ export class SqliteShopProductRepository implements ShopProductRepository {
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS shop_product_events_product_created_idx ON shop_product_events(product_id, created_at);`)
+    this.database.transaction(() => {
+      const columns = this.database.pragma('table_info(shop_products)') as Array<{ name: string }>
+      if (!columns.some(column => column.name === 'shopping_details')) {
+        this.database.exec('ALTER TABLE shop_products ADD COLUMN shopping_details TEXT')
+      }
+    }).immediate()
   }
 
   listActive(limit: number): ShopProduct[] {
@@ -82,9 +97,10 @@ export class SqliteShopProductRepository implements ShopProductRepository {
 
   create(product: NewShopProduct): ShopProduct | null {
     const now = new Date().toISOString()
-    const result = this.database.prepare(`INSERT INTO shop_products(id,owner_id,platform,title,price_vnd,image_url,affiliate_url,sub_id,status,created_at,updated_at)
-      VALUES(?,?,?,?,?,?,?,?,'active',?,?) ON CONFLICT(owner_id, affiliate_url) DO NOTHING`)
-      .run(product.id, product.ownerId, product.platform, product.title, product.priceVnd, product.imageUrl, product.affiliateUrl, product.subId, now, now)
+    const result = this.database.prepare(`INSERT INTO shop_products(id,owner_id,platform,title,price_vnd,image_url,affiliate_url,sub_id,status,created_at,updated_at,shopping_details)
+      VALUES(?,?,?,?,?,?,?,?,'active',?,?,?) ON CONFLICT(owner_id, affiliate_url) DO NOTHING`)
+      .run(product.id, product.ownerId, product.platform, product.title, product.priceVnd, product.imageUrl, product.affiliateUrl, product.subId, now, now,
+        product.details ? JSON.stringify(product.details) : null)
     return result.changes === 1 ? this.findById(product.id) : null
   }
 
@@ -94,8 +110,10 @@ export class SqliteShopProductRepository implements ShopProductRepository {
   }
 
   update(id: string, edit: ShopProductEdit): ShopProduct | null {
-    this.database.prepare('UPDATE shop_products SET title=?, price_vnd=?, image_url=?, updated_at=? WHERE id=?')
-      .run(edit.title, edit.priceVnd, edit.imageUrl, new Date().toISOString(), id)
+    this.database.prepare(`UPDATE shop_products SET title=?, price_vnd=?, image_url=?,
+      shopping_details=CASE WHEN ? THEN ? ELSE shopping_details END, updated_at=? WHERE id=?`)
+      .run(edit.title, edit.priceVnd, edit.imageUrl, Number(edit.details !== undefined), edit.details ? JSON.stringify(edit.details) : null,
+        new Date().toISOString(), id)
     return this.findById(id)
   }
 

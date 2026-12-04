@@ -22,15 +22,22 @@ it('upgrades a product database in place, preserves an existing account and refu
       '025_outfit_titles.sql',
       '026_person_image_history.sql',
       '027_direct_bank_transfer.sql',
+      '028_shop_product_details.sql',
     ])
     for (const migration of migrations.filter(m => m.name < '016')) await db.pool.query(migration.sql)
     const id = '22442244-2244-4244-8244-224422442244'
     await db.createUser(id, 'upgrade@example.test', 'Existing Fitsy user')
     await expect(verifyReleaseSchema(db.pool)).rejects.toThrow('Missing Fitsy schema')
     await expect(applyMigrations(db.pool, migrations)).rejects.toThrow('Existing Fitsy database')
-    for (const migration of appended) await db.pool.query(migration.sql)
+    for (const migration of appended.slice(0, -1)) await db.pool.query(migration.sql)
+    await db.pool.query(`INSERT INTO public.shop_products(id, owner_id, title, affiliate_url)
+      VALUES ($1, $1, 'Áo từ phiên bản cũ', 'https://s.shopee.vn/old')`, [id])
+    await db.pool.query(appended.at(-1)!.sql)
     await verifyReleaseSchema(db.pool)
     expect((await db.pool.query('SELECT display_name FROM public.profiles WHERE id=$1', [id])).rows[0]?.display_name).toBe('Existing Fitsy user')
+    expect((await db.pool.query('SELECT title, shopping_details FROM public.shop_products WHERE id=$1', [id])).rows[0]).toEqual({
+      title: 'Áo từ phiên bản cũ', shopping_details: null,
+    })
     await db.pool.query('grant select on public.generation_requests to authenticated')
     await expect(verifyReleaseSchema(db.pool)).rejects.toThrow('privileges')
   } finally { await db.close() }

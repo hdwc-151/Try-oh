@@ -14,10 +14,11 @@ type Row = {
   status: ShopProductStatus
   created_at: Date | string
   updated_at: Date | string
+  shopping_details: ShopProduct['details']
   click_count?: number | string
 }
 
-const columns = 'id,owner_id,platform,title,price_vnd,image_url,affiliate_url,sub_id,status,created_at,updated_at'
+const columns = 'id,owner_id,platform,title,price_vnd,image_url,affiliate_url,sub_id,status,created_at,updated_at,shopping_details'
 const toIso = (value: Date | string) => (value instanceof Date ? value : new Date(value)).toISOString()
 const fromRow = (row: Row): ShopProduct => ({
   id: row.id,
@@ -31,6 +32,7 @@ const fromRow = (row: Row): ShopProduct => ({
   status: row.status,
   createdAt: toIso(row.created_at),
   updatedAt: toIso(row.updated_at),
+  ...(row.shopping_details ? { details: row.shopping_details } : {}),
 })
 
 export class PostgresShopProductRepository implements ShopProductRepository {
@@ -61,9 +63,9 @@ export class PostgresShopProductRepository implements ShopProductRepository {
 
   async create(product: NewShopProduct): Promise<ShopProduct | null> {
     const result = await this.pool.query<Row>(
-      `INSERT INTO shop_products(id,owner_id,platform,title,price_vnd,image_url,affiliate_url,sub_id)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (owner_id, affiliate_url) DO NOTHING RETURNING ${columns}`,
-      [product.id, product.ownerId, product.platform, product.title, product.priceVnd, product.imageUrl, product.affiliateUrl, product.subId],
+      `INSERT INTO shop_products(id,owner_id,platform,title,price_vnd,image_url,affiliate_url,sub_id,shopping_details)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb) ON CONFLICT (owner_id, affiliate_url) DO NOTHING RETURNING ${columns}`,
+      [product.id, product.ownerId, product.platform, product.title, product.priceVnd, product.imageUrl, product.affiliateUrl, product.subId, product.details ?? null],
     )
     return result.rows[0] ? fromRow(result.rows[0]) : null
   }
@@ -78,8 +80,10 @@ export class PostgresShopProductRepository implements ShopProductRepository {
 
   async update(id: string, edit: ShopProductEdit): Promise<ShopProduct | null> {
     const result = await this.pool.query<Row>(
-      `UPDATE shop_products SET title=$2, price_vnd=$3, image_url=$4, updated_at=now() WHERE id=$1 RETURNING ${columns}`,
-      [id, edit.title, edit.priceVnd, edit.imageUrl],
+      `UPDATE shop_products SET title=$2, price_vnd=$3, image_url=$4,
+         shopping_details=CASE WHEN $5::boolean THEN $6::jsonb ELSE shopping_details END,
+         updated_at=now() WHERE id=$1 RETURNING ${columns}`,
+      [id, edit.title, edit.priceVnd, edit.imageUrl, edit.details !== undefined, edit.details ?? null],
     )
     return result.rows[0] ? fromRow(result.rows[0]) : null
   }

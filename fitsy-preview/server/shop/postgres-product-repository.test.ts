@@ -40,4 +40,16 @@ describe('PostgresShopProductRepository', () => {
     expect(await repository.delete(created!.id)).toBe(true)
     expect(await repository.findById(created!.id)).toBeNull()
   })
+
+  it('retains partner details when an older client edits other fields and allows an explicit clear', async () => {
+    const repository = new PostgresShopProductRepository(test.pool)
+    const original = product(KOC, 'https://s.shopee.vn/LOCAL')
+    const details = { collection: 'local-workshop' as const, maker: 'Xưởng Mẫu', origin: 'Huế' }
+    expect(await repository.create({ ...original, details })).toMatchObject({ details })
+    expect(await repository.listActive(10)).toEqual([expect.objectContaining({ details })])
+
+    const edit = { title: 'Áo đã sửa', priceVnd: null, imageUrl: null }
+    expect(await repository.update(original.id, edit)).toMatchObject({ title: edit.title, details })
+    expect(await repository.update(original.id, { ...edit, details: null })).not.toHaveProperty('details')
+  })
 })

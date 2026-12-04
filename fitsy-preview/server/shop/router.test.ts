@@ -159,6 +159,39 @@ describe('shop HTTP routes', () => {
     currentUser = makeUser('koc-1', 'koc')
   })
 
+  it('shows partner shopping details, preserves them on legacy edits, and restricts changes to managers', async () => {
+    const input = { affiliateUrl: 's.shopee.vn/LOCAL', title: 'Áo dệt' }
+    expect((await post('/api/shop/products', {
+      ...input, details: { collection: 'local-workshop', maker: 'Xưởng Mẫu' },
+    })).status).toBe(400)
+    expect((await post('/api/shop/products', {
+      ...input, details: { garmentCategory: 'invalid' },
+    })).status).toBe(400)
+
+    const details = {
+      collection: 'local-workshop', garmentCategory: 'tops', maker: 'Xưởng Mẫu',
+      origin: 'Huế', sizing: 'Đối chiếu vòng ngực với bảng của xưởng.',
+    }
+    const created = await post('/api/shop/products', { ...input, details: { ...details, maker: '  Xưởng   Mẫu  ', privateNote: 'Internal' } })
+    expect(created.status).toBe(201)
+    const { id } = await created.json() as { id: string }
+    const list = async () => (await (await fetch(`${baseUrl}/api/shop/products`)).json() as { items: Array<Record<string, unknown>> }).items[0]
+    const patch = (changes: Record<string, unknown>) => fetch(`${baseUrl}/api/shop/products/${id}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'Áo đã sửa', ...changes }),
+    })
+    expect((await patch({})).status).toBe(200)
+    currentUser = makeUser('koc-2', 'koc')
+    expect((await patch({ details: null })).status).toBe(404)
+    currentUser = makeUser('user-1', 'user')
+    expect((await patch({ details: null })).status).toBe(403)
+    expect(await list()).toEqual({
+      id, platform: 'shopee', title: 'Áo đã sửa', priceVnd: null, imageUrl: null, buyUrl: `/go/${id}`, details,
+    })
+    currentUser = makeUser('koc-1', 'koc')
+    expect((await patch({ details: null })).status).toBe(200)
+    expect(await list()).not.toHaveProperty('details')
+  })
+
   it('imports a CSV upload and reports duplicates and bad rows', async () => {
     const csv = 'Tên sản phẩm,Link\nÁo,https://s.shopee.vn/A\nÁo lặp,https://s.shopee.vn/A\nSai,https://example.com\n'
     const form = new FormData()
