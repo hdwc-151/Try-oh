@@ -1,0 +1,47 @@
+import type { WardrobeLanguage } from './ui-language'
+
+const vi = {
+  wardrobe: 'Tủ đồ', garments: 'Món đồ', outfits: 'Bộ đồ', garmentHeading: 'Món đồ đã thêm', outfitHeading: 'Bộ đồ đã lưu',
+  search: 'Tìm trong tủ đồ', searchOutfits: 'Tìm bộ đồ đã lưu', searchGarmentHint: 'Tìm theo tên, kiểu hoặc nhãn…',
+  searchOutfitHint: 'Tìm theo tên bộ hoặc món trong bộ…', clear: 'Xóa từ khóa', searching: 'Đang tìm…',
+  searchFailed: 'Chưa tải được kết quả.', retry: 'Thử lại', loadFailed: 'Chưa tải được tủ đồ.',
+  none: 'Chưa tìm thấy kết quả', emptyGarments: 'Chưa có món đồ nào', emptyOutfits: 'Chưa có bộ đồ nào',
+  tryFilter: 'Thử đổi từ khóa hoặc bộ lọc.', addPhoto: 'Chọn ảnh để thêm món.', makeOutfit: 'Tạo bộ đồ trong mục Thử đồ.',
+  quick: 'Tủ đồ nhanh', quickHint: 'Thử phối và lưu các món vào tài khoản', insights: 'Thống kê tủ đồ',
+  frequency: 'Màu sắc và tần suất sử dụng', poll: 'Tạo bình chọn', all: 'Tất cả', complete: 'Đủ hai góc', frontOnly: 'Chỉ góc trước',
+  groups: 'Nhóm trang phục và phụ kiện', add: (label: string) => 'Thêm ' + label.toLocaleLowerCase('vi'),
+  extract: 'Tách món từ ảnh bộ đồ', fitting: 'Phòng thử', suggest: 'Gợi ý phối đồ',
+  count: (count: number) => count + ' món', found: (count: number) => count + ' món phù hợp',
+  loading: 'Đang tải tủ đồ…', more: (count: number) => 'Hiện thêm ' + count + ' món', first: 'Thêm món đầu tiên', full: 'Tủ đồ đã đầy',
+}
+export const wardrobePageCopy = {
+  vi,
+  en: {
+    wardrobe: 'Wardrobe', garments: 'Items', outfits: 'Outfits', garmentHeading: 'Wardrobe items', outfitHeading: 'Saved outfits',
+    search: 'Search wardrobe', searchOutfits: 'Search saved outfits', searchGarmentHint: 'Search by name, type, or tag…',
+    searchOutfitHint: 'Search outfit or item names…', clear: 'Clear search', searching: 'Searching…',
+    searchFailed: 'Could not load results.', retry: 'Try again', loadFailed: 'Could not load your wardrobe.',
+    none: 'No results found', emptyGarments: 'No wardrobe items yet', emptyOutfits: 'No saved outfits yet',
+    tryFilter: 'Try another search term or filter.', addPhoto: 'Choose a photo to add an item.', makeOutfit: 'Create an outfit in Try-on.',
+    quick: 'Quick wardrobe', quickHint: 'Style pieces and save them to your account', insights: 'Wardrobe insights',
+    frequency: 'Colors and how often you wear them', poll: 'Create a poll', all: 'All', complete: 'Both views', frontOnly: 'Front only',
+    groups: 'Clothing and accessory categories', add: label => 'Add ' + label.toLocaleLowerCase('en'),
+    extract: 'Extract items from outfit photos', fitting: 'Try-on room', suggest: 'Outfit suggestions',
+    count: count => count + (count === 1 ? ' item' : ' items'), found: count => count + (count === 1 ? ' match' : ' matches'),
+    loading: 'Loading wardrobe…', more: count => 'Show ' + count + ' more', first: 'Add your first item', full: 'Wardrobe full',
+  },
+  'zh-Hant': {
+    wardrobe: '衣櫃', garments: '單品', outfits: '穿搭', garmentHeading: '衣櫃單品', outfitHeading: '已儲存的穿搭',
+    search: '搜尋衣櫃', searchOutfits: '搜尋已儲存的穿搭', searchGarmentHint: '依名稱、款式或標籤搜尋…',
+    searchOutfitHint: '依穿搭名稱或單品名稱搜尋…', clear: '清除搜尋', searching: '搜尋中…',
+    searchFailed: '無法載入結果。', retry: '再試一次', loadFailed: '無法載入衣櫃。',
+    none: '查無結果', emptyGarments: '衣櫃內還沒有單品', emptyOutfits: '還沒有儲存的穿搭',
+    tryFilter: '請試試其他關鍵字或篩選條件。', addPhoto: '選擇照片以新增單品。', makeOutfit: '在試穿功能建立穿搭。',
+    quick: '快速衣櫃', quickHint: '搭配單品並儲存至帳戶', insights: '衣櫃統計',
+    frequency: '顏色和穿著頻率', poll: '建立投票', all: '全部', complete: '正反兩面', frontOnly: '僅正面',
+    groups: '衣物與配件類別', add: label => '新增' + label,
+    extract: '從穿搭照片擷取單品', fitting: '試穿間', suggest: '穿搭建議',
+    count: count => count + ' 件單品', found: count => count + ' 筆結果',
+    loading: '正在載入衣櫃…', more: count => '再顯示 ' + count + ' 件', first: '新增第一件單品', full: '衣櫃已滿',
+  },
+} satisfies Record<WardrobeLanguage, typeof vi>

@@ -2,7 +2,11 @@ import { Check, LoaderCircle, Maximize2, Pencil, X } from 'lucide-react'
 import { FormEvent, useEffect, useState } from 'react'
 import { garmentApi } from '../../services/garment-api'
 import { useFittingRoomStore } from '../../store/useFittingRoomStore'
-import { Garment, GarmentCategory, garmentCategoryLabels } from '../../types/fitting-room'
+import { Garment, GarmentCategory } from '../../types/fitting-room'
+import { garmentCatalogCopy, type GarmentTagId, type GarmentTypeId } from '../../shared/wardrobe/garment-catalog'
+import { extractPhotoCopy } from '../../shared/wardrobe/intake-copy'
+import { useWebLanguage } from '../../shared/wardrobe/use-web-language'
+import { GarmentCatalogFields } from './GarmentCatalogFields'
 
 type EditGarmentModalProps = {
   garment: Garment | null
@@ -24,8 +28,12 @@ const STYLE_NAMES: Record<NonNullable<Garment['attributes']>['styles'][number], 
 const WARMTH_NAMES = ['', 'Rất mát', 'Mát', 'Vừa', 'Ấm', 'Rất ấm']
 
 export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModalProps) {
+  const { language } = useWebLanguage()
+  const copy = garmentCatalogCopy[language]
   const [name, setName] = useState('')
   const [category, setCategory] = useState<GarmentCategory>('tops')
+  const [itemType, setItemType] = useState<GarmentTypeId | null>(null)
+  const [tags, setTags] = useState<GarmentTagId[]>([])
   const [viewSide, setViewSide] = useState<'front' | 'back'>('front')
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -35,6 +43,8 @@ export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModal
     if (garment) {
       setName(garment.name)
       setCategory(garment.category)
+      setItemType(garment.attributes?.itemType ?? null)
+      setTags(garment.attributes?.tags ?? [])
       setViewSide('front')
       setError(null)
     }
@@ -60,7 +70,7 @@ export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModal
     e.preventDefault()
     const trimmed = name.trim()
     if (!trimmed) {
-      setError('Vui lòng nhập tên món đồ.')
+      setError(copy.name)
       return
     }
 
@@ -70,12 +80,14 @@ export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModal
       const updated = await garmentApi.update(garment.id, {
         name: trimmed,
         category,
+        itemType,
+        tags,
       })
       updateGarmentInStore(updated)
       onSaved?.(updated)
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể cập nhật món đồ.')
+      setError(language === 'vi' && err instanceof Error ? err.message : copy.updateFailed)
     } finally {
       setIsSaving(false)
     }
@@ -91,6 +103,7 @@ export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModal
         role="dialog"
         aria-modal="true"
         aria-labelledby="edit-garment-title"
+        lang={language}
         className="flex max-h-[100dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[28px] border border-white/60 bg-white/95 shadow-[0_24px_70px_rgba(23,33,29,0.22)] backdrop-blur-xl animate-in fade-in zoom-in-95 duration-200 sm:max-h-[92dvh] sm:rounded-[28px]"
       >
         <form onSubmit={(e) => void handleSubmit(e)} className="flex min-h-0 flex-1 flex-col">
@@ -101,9 +114,8 @@ export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModal
               </span>
               <div>
                 <h3 id="edit-garment-title" className="text-sm font-bold text-ink">
-                  Chỉnh sửa món đồ
+                  {copy.edit}
                 </h3>
-                <p className="text-[11px] text-ink/45">Cập nhật tên và phân loại tủ đồ</p>
               </div>
             </div>
             <button
@@ -164,7 +176,7 @@ export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModal
             {/* Input Name */}
             <div>
               <label htmlFor="edit-name" className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-ink/50">
-                Tên món đồ
+                {copy.name}
               </label>
               <input
                 id="edit-name"
@@ -174,22 +186,22 @@ export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModal
                 maxLength={80}
                 required
                 className="w-full rounded-xl border border-black/10 bg-white px-3.5 py-2.5 text-xs font-bold text-ink outline-none transition focus:border-ink focus:ring-2 focus:ring-black/5"
-                placeholder="Nhập tên món đồ…"
+                placeholder={copy.name}
               />
             </div>
 
             {/* Select Category */}
             <div>
               <label htmlFor="edit-category" className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-ink/50">
-                Phân loại tủ đồ
+                {copy.category}
               </label>
               <select
                 id="edit-category"
                 value={category}
-                onChange={(e) => setCategory(e.target.value as GarmentCategory)}
+                onChange={e => { setCategory(e.target.value as GarmentCategory); setItemType(null) }}
                 className="w-full rounded-xl border border-black/10 bg-white px-3.5 py-2.5 text-xs font-semibold text-ink outline-none transition focus:border-ink focus:ring-2 focus:ring-black/5"
               >
-                {Object.entries(garmentCategoryLabels).map(([catKey, label]) => (
+                {Object.entries(extractPhotoCopy[language].categories).map(([catKey, label]) => (
                   <option key={catKey} value={catKey}>
                     {label}
                   </option>
@@ -197,8 +209,10 @@ export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModal
               </select>
             </div>
 
-            {/* Thuộc tính AI đọc từ ảnh: chỉ để xem, bộ máy gợi ý dùng để phối đúng phong cách. */}
-            {garment.attributes && garment.attributes.source !== 'inferred' && (
+            <GarmentCatalogFields category={category} itemType={itemType} tags={tags} language={language}
+              onType={setItemType} onTags={setTags} />
+
+            {language === 'vi' && garment.attributes && garment.attributes.source === 'vision' && (
               <div>
                 <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-ink/50">AI nhận ra</p>
                 <div className="flex flex-wrap gap-1.5">
@@ -228,7 +242,7 @@ export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModal
               disabled={isSaving}
               className="rounded-xl border border-black/10 bg-white px-4 py-2 text-xs font-semibold text-ink/75 transition hover:bg-black/5"
             >
-              Hủy
+              {copy.cancel}
             </button>
             <button
               type="submit"
@@ -243,7 +257,7 @@ export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModal
               ) : (
                 <>
                   <Check size={13} strokeWidth={2.5} />
-                  <span>Lưu thay đổi</span>
+                  <span>{copy.save}</span>
                 </>
               )}
             </button>

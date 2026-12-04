@@ -16,6 +16,7 @@ config.watchFolders = [
   path.resolve(projectRoot, 'src/features/outfits/recommendation'),
   path.resolve(projectRoot, 'src/types'),
   path.resolve(projectRoot, 'src/shared/wardrobe'),
+  path.resolve(projectRoot, 'server/garments'),
 ]
 
 config.resolver.extraNodeModules = {

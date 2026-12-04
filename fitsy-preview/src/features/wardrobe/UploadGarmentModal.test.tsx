@@ -16,7 +16,7 @@ describe('UploadGarmentModal', () => {
     expect(screen.getByRole('heading', { name: 'Thêm quần' })).toBeInTheDocument()
     expect(screen.getByLabelText('Tên quần')).toHaveAttribute('placeholder', 'Ví dụ: Quần jeans xanh')
     expect(screen.getByRole('button', { name: 'Lưu quần' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Tách nền' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tách món' })).toBeInTheDocument()
     expect(screen.queryByText(/AI & FLUX/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/Kiểm tra hình ảnh/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/Xem trước & Tái tạo/i)).not.toBeInTheDocument()

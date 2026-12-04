@@ -9,19 +9,21 @@ import {
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { normalizeBlob, type Category } from '../../lib/garment-normalizer'
 import { useObjectUrl } from '../../shared/hooks/useObjectUrl'
-import { removeImageBackground, validateGarmentImage } from '../../services/background-removal'
-import { garmentApi, type AiExtractedGarment } from '../../services/garment-api'
-import { intakeCopy } from '../../shared/wardrobe/intake-copy'
+import { validateGarmentImage } from '../../services/background-removal'
+import { garmentApi, GarmentRequestError } from '../../services/garment-api'
+import { extractPhotoCopy, intakeCopy, wardrobeBatchCopy } from '../../shared/wardrobe/intake-copy'
 import { collectWardrobePhotos, wardrobePhotoBatchLimit } from '../../shared/wardrobe/photo-intake'
-import { readWebWardrobeLanguage } from '../../shared/wardrobe/ui-language'
+import { useWebLanguage } from '../../shared/wardrobe/use-web-language'
+import type { GarmentTagId, GarmentTypeId } from '../../shared/wardrobe/garment-catalog'
+import { GarmentCatalogFields } from './GarmentCatalogFields'
 import type { Garment, GarmentAttributes, GarmentCategory } from '../../types/fitting-room'
 import { garmentCategoryLabels } from '../../types/fitting-room'
-import { ExtractedGarmentGrid } from './upload-garment/ExtractedGarmentGrid'
+import { wardrobeFile } from './upload-garment/wardrobe-file'
 import { GarmentPreviewLightbox } from './upload-garment/GarmentPreviewLightbox'
 import { MultiPhotoPicker } from './upload-garment/MultiPhotoPicker'
 import { readPhotoDraft, writePhotoDraft, type PhotoDraft } from './upload-garment/photo-drafts'
 import { PreviewCard } from './upload-garment/PreviewCard'
-import type { ExtractedGarmentCard, GarmentZoomImage } from './upload-garment/types'
+import type { GarmentZoomImage } from './upload-garment/types'
 
 type UploadGarmentModalProps = {
   open: boolean
@@ -53,7 +55,8 @@ const categoryExamples: Record<GarmentCategory, string> = {
 }
 
 export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onSaved }: UploadGarmentModalProps) {
-  const [language] = useState(readWebWardrobeLanguage)
+  const { language } = useWebLanguage()
+  const batchCopy = wardrobeBatchCopy[language]
   const photoCopy = intakeCopy[language]
   const draftKey = userId && typeof indexedDB !== 'undefined' ? JSON.stringify([userId, defaultCategory]) : null
   const [draftLoaded, setDraftLoaded] = useState(!draftKey)
@@ -73,10 +76,10 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
   const [isFluxRegenerated, setIsFluxRegenerated] = useState(false)
   // Thuộc tính AI của món vừa tách (gửi kèm khi lưu để bộ máy gợi ý dùng).
   const [aiAttributes, setAiAttributes] = useState<GarmentAttributes | null>(null)
-  const [extractedItems, setExtractedItems] = useState<ExtractedGarmentCard[]>([])
+  const [itemType, setItemType] = useState<GarmentTypeId | null | undefined>(undefined)
+  const [tags, setTags] = useState<GarmentTagId[] | undefined>(undefined)
   const [zoomImage, setZoomImage] = useState<GarmentZoomImage | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const extractedItemsRef = useRef<ExtractedGarmentCard[]>([])
   const frontInput = useRef<HTMLInputElement>(null)
   const backInput = useRef<HTMLInputElement>(null)
   const nameInput = useRef<HTMLInputElement>(null)
@@ -108,16 +111,6 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
   const frontProcessedUrl = useObjectUrl(frontProcessed)
   const backProcessedUrl = useObjectUrl(backProcessed)
 
-  const replaceExtractedItems = useCallback((nextItems: ExtractedGarmentCard[]) => {
-    setExtractedItems((currentItems) => {
-      const retainedUrls = new Set(nextItems.map((item) => item.previewUrl))
-      currentItems.forEach((item) => {
-        if (!retainedUrls.has(item.previewUrl)) URL.revokeObjectURL(item.previewUrl)
-      })
-      return nextItems
-    })
-  }, [])
-
   const reset = useCallback(() => {
     setName('')
     setFrontFile(null)
@@ -128,10 +121,11 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
     setStepMessage('')
     setIsFluxRegenerated(false)
     setAiAttributes(null)
-    replaceExtractedItems([])
+    setItemType(undefined)
+    setTags(undefined)
     setZoomImage(null)
     setError(null)
-  }, [replaceExtractedItems])
+  }, [])
 
   const close = useCallback(() => {
     if (isRemoving || isSaving) return
@@ -142,14 +136,6 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
       onClose()
     })
   }, [isRemoving, isSaving, onClose, reset])
-
-  useEffect(() => {
-    extractedItemsRef.current = extractedItems
-  }, [extractedItems])
-
-  useEffect(() => () => {
-    extractedItemsRef.current.forEach((item) => URL.revokeObjectURL(item.previewUrl))
-  }, [])
 
   useEffect(() => {
     if (!open) return
@@ -183,9 +169,10 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
 
   const addPhotos = (files: File[]) => {
     if (!draftLoaded || isRemoving || isSaving) return
-    const { accepted, rejected, overflow } = collectWardrobePhotos(
-      files, queuedPhotos.length + Number(Boolean(frontFile)), file => !validateGarmentImage(file),
+    const { accepted: valid, rejected, overflow } = collectWardrobePhotos(
+      files.map(wardrobeFile), queuedPhotos.length + Number(Boolean(frontFile)), file => Boolean(file && !validateGarmentImage(file)),
     )
+    const accepted = valid.filter((file): file is File => Boolean(file))
     if (accepted.length) {
       const next = frontFile ?? accepted[0]
       const pending = [...queuedPhotos, ...accepted.slice(frontFile ? 0 : 1)]
@@ -204,9 +191,11 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
   }
 
   const pickFile = (side: Side, event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0] ?? null
+    const picked = event.target.files?.[0]
+    const file = picked ? wardrobeFile(picked) : null
     event.target.value = ''
-    if (!file || !draftLoaded || isRemoving || isSaving) return
+    if (!picked || !draftLoaded || isRemoving || isSaving) return
+    if (!file) { setError(photoCopy.rejected(1)); return }
     const validationError = validateGarmentImage(file)
     if (validationError) {
       setError(validationError)
@@ -218,7 +207,6 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
       setFrontProcessed(null)
       setIsFluxRegenerated(false)
       setAiAttributes(null)
-      replaceExtractedItems([])
     } else {
       setBackFile(file)
       setBackProcessed(null)
@@ -228,156 +216,50 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
     })
   }
 
-  const removeBackgrounds = async () => {
-    if (!frontFile) {
-      setError('Tải ảnh mặt trước trước khi tách nền.')
-      return
-    }
+  const preparePhoto = async (output: 'crop' | 'studio' | 'original') => {
+    if (!frontFile || isRemoving || isSaving) return
     setError(null)
+    setFrontProcessed(null)
+    setAiAttributes(null)
+    setIsFluxRegenerated(false)
     setIsRemoving(true)
-    setProgress(5)
-
+    setProgress(15)
     try {
-      // 1. Tách nền sơ bộ từ browser
-      let baseForeground = frontFile as Blob
-      try {
-        baseForeground = await removeImageBackground(frontFile, (value) => {
-          setProgress(Math.round(5 + value * 0.25)) // 5% - 30%
+      let preview: Blob = frontFile
+      if (output !== 'original') {
+        const { items } = await garmentApi.aiExtract(frontFile, defaultCategory, {
+          single: true, expectedUserId: userId, output, language, itemType: itemType ?? undefined,
         })
-      } catch (clientRemError) {
-        console.warn('Client background removal error, continuing with server extraction:', clientRemError)
-      }
-
-      // 2. Gọi backend: AI tự động nhận diện tất cả món đồ có trong ảnh & gọi FLUX tái tạo ảnh studio
-      setProgress(35)
-
-      let aiItems: AiExtractedGarment[] = []
-      let aiFailed = false
-      try {
-        const aiResponse = await garmentApi.aiExtract(frontFile, defaultCategory, { single: true, expectedUserId: userId })
-        aiItems = aiResponse.items
-        const skipped = aiResponse.failed ?? []
-        if (skipped.length > 0) {
-          setError(`Chưa tạo được ảnh cho: ${skipped.map((item) => item.name).join(', ')}. Lượt của các món này đã được hoàn lại.`)
+        const item = items[0]
+        if (!item) {
+          setError(batchCopy.notDetected)
+          return
         }
-      } catch (aiErr) {
-        aiFailed = true
-        console.warn('AI FLUX extraction failed:', aiErr)
-        setError(aiErr instanceof Error ? `FLUX AI: ${aiErr.message}` : 'Lỗi kết nối FLUX AI')
+        const url = new URL(item.studioImageUrl, window.location.origin)
+        url.searchParams.set('proxy', '1')
+        const response = await fetch(url)
+        if (!response.ok) throw new Error('Photo unavailable')
+        preview = await response.blob()
+        if (!preview.type.startsWith('image/')) throw new Error('Invalid photo response')
+        setAiAttributes(item.attributes ?? null)
+        if (!name.trim()) setName(item.name)
+        setIsFluxRegenerated(item.isAiGenerated)
       }
-
       setProgress(75)
-
-      if (aiItems.length > 1) {
-        // Có NHIỀU đồ trong 1 ảnh (ví dụ: áo, quần, trang sức...)
-        const multiCards: ExtractedGarmentCard[] = []
-        for (const item of aiItems) {
-          try {
-            const resp = await fetch(item.studioImageUrl + (item.studioImageUrl.includes('?') ? '&proxy=1' : '?proxy=1'))
-            const rawBlob = await resp.blob()
-            let cleanedBlob = rawBlob
-            try {
-              const norm = await normalizeBlob(rawBlob, {
-                category: normalizerCategoryMap[item.category] ?? 'top',
-                scaleMode: 'fit',
-              })
-              cleanedBlob = norm.item
-            } catch { }
-
-            multiCards.push({
-              id: item.id,
-              category: item.category,
-              name: item.name,
-              description: item.description,
-              attributes: item.attributes,
-              blob: cleanedBlob,
-              previewUrl: URL.createObjectURL(cleanedBlob),
-              selected: true,
-            })
-          } catch (err) {
-            console.warn('Failed to process item from multi-extract:', err)
-          }
-        }
-
-        if (multiCards.length > 0) {
-          replaceExtractedItems(multiCards)
-          const matched = multiCards.find((c) => c.category === defaultCategory) ?? multiCards[0]
-          setFrontProcessed(matched.blob)
-          if (!name.trim()) setName(matched.name)
-          setIsFluxRegenerated(true)
-        }
-      } else if (aiItems.length === 1) {
-        // Chỉ có 1 món đồ: chỉ hiện đồ chính ở trên, xóa danh sách bên dưới
-        replaceExtractedItems([])
-        const single = aiItems[0]
-        setAiAttributes(single.attributes ?? null)
-        try {
-          const resp = await fetch(single.studioImageUrl + (single.studioImageUrl.includes('?') ? '&proxy=1' : '?proxy=1'))
-          const rawBlob = await resp.blob()
-          try {
-            const norm = await normalizeBlob(rawBlob, {
-              category: normalizerCategoryMap[defaultCategory] ?? 'top',
-              scaleMode: 'fit',
-            })
-            setFrontProcessed(norm.item)
-          } catch {
-            setFrontProcessed(rawBlob)
-          }
-          if (!name.trim()) setName(single.name)
-          setIsFluxRegenerated(true)
-        } catch {
-          // Fallback to base foreground
-          try {
-            const norm = await normalizeBlob(baseForeground, {
-              category: normalizerCategoryMap[defaultCategory] ?? 'top',
-              scaleMode: 'fit',
-            })
-            setFrontProcessed(norm.item)
-          } catch {
-            setFrontProcessed(baseForeground)
-          }
-        }
-      } else {
-        // Fallback thuần nếu AI endpoint không trả về item
-        try {
-          const normFront = await normalizeBlob(baseForeground, {
-            category: normalizerCategoryMap[defaultCategory] ?? 'top',
-            scaleMode: 'fit',
-          })
-          setFrontProcessed(normFront.item)
-        } catch {
-          setFrontProcessed(baseForeground)
-        }
-      }
-
-      // Xử lý mặt sau nếu người dùng tải lên
-      if (backFile) {
-        const rawBack = await removeImageBackground(backFile, (value) =>
-          setProgress(85 + Math.round(value * 0.1)),
-        )
-        try {
-          const normBack = await normalizeBlob(rawBack, {
-            category: normalizerCategoryMap[defaultCategory] ?? 'top',
-            scaleMode: 'fit',
-          })
-          setBackProcessed(normBack.item)
-        } catch {
-          setBackProcessed(rawBack)
-        }
-      }
-
+      const options = { category: normalizerCategoryMap[defaultCategory], scaleMode: 'fit' as const }
+      const normalize = async (blob: Blob) => (await normalizeBlob(blob, options).catch(() => null))?.item ?? blob
+      setFrontProcessed(await normalize(preview))
+      if (backFile) setBackProcessed(await normalize(backFile))
+      setStepMessage(batchCopy.finish)
       setProgress(100)
-      setStepMessage(aiFailed ? 'Lỗi' : 'Thành công')
-    } catch (processingError) {
-      console.error(
-        'Background removal failed:',
-        processingError instanceof Error ? processingError.message : 'Unknown error',
-      )
-      setError('Không thể tách nền. Kiểm tra kết nối rồi thử lại.')
+    } catch (error) {
+      setError(error instanceof GarmentRequestError && error.status < 500 && language === 'vi'
+        ? error.message : batchCopy.failed)
     } finally {
       setIsRemoving(false)
     }
   }
+
 
   const saveGarment = async (event: FormEvent) => {
     event.preventDefault()
@@ -406,6 +288,8 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
         backProcessed,
         expectedUserId: userId,
         attributes: aiAttributes,
+        itemType,
+        tags,
       })
       onSaved(garment)
       const next = nextPhoto()
@@ -418,70 +302,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
     }
   }
 
-  const saveAllExtracted = async () => {
-    const selected = extractedItems.filter((i) => i.selected)
-    if (selected.length === 0) {
-      setError('Vui lòng chọn ít nhất 1 món đồ để lưu.')
-      return
-    }
-    if (!frontFile) {
-      setError('Không tìm thấy ảnh gốc.')
-      return
-    }
-
-    setError(null)
-    setIsSaving(true)
-    const savedIds = new Set<string>()
-    try {
-      for (const item of selected) {
-        const garment = await garmentApi.create({
-          name: item.name.trim() || garmentCategoryLabels[item.category],
-          category: item.category,
-          frontOriginal: frontFile,
-          frontProcessed: item.blob,
-          backOriginal: null,
-          backProcessed: null,
-          expectedUserId: userId,
-          attributes: item.attributes ?? null,
-        })
-        savedIds.add(item.id)
-        onSaved(garment)
-      }
-      const next = nextPhoto()
-      await next.written
-      if (!next.photo) onClose()
-    } catch (saveAllErr) {
-      if (savedIds.size) replaceExtractedItems(extractedItems.filter(item => !savedIds.has(item.id)))
-      setError(saveAllErr instanceof Error ? saveAllErr.message : 'Không thể lưu các món đồ.')
-    } finally {
-      setIsSaving(false)
-    }
-  }
-
-  const toggleSelectCard = (id: string) => {
-    setExtractedItems((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, selected: !item.selected } : item)),
-    )
-  }
-
-  const updateCardName = (id: string, newName: string) => {
-    setExtractedItems((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, name: newName } : item)),
-    )
-  }
-
-  const updateCardCategory = (id: string, newCat: GarmentCategory) => {
-    setExtractedItems((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, category: newCat } : item)),
-    )
-  }
-
-  const applyCardToForm = (item: ExtractedGarmentCard) => {
-    setName(item.name)
-    setFrontProcessed(item.blob)
-  }
-
-  const categoryLabel = garmentCategoryLabels[defaultCategory]
+  const categoryLabel = language === 'vi' ? garmentCategoryLabels[defaultCategory] : extractPhotoCopy[language].categories[defaultCategory]
   const categoryLabelLower = categoryLabel.toLocaleLowerCase('vi-VN')
 
   return (
@@ -529,7 +350,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
 
           <div className="grid min-h-0 flex-1 items-stretch gap-4 overflow-y-auto overscroll-contain p-3 pb-6 sm:p-5 lg:grid-cols-[330px_minmax(0,1fr)] lg:gap-6 lg:overflow-hidden">
             {/* Left Column: Form inputs and Action Buttons (LOCKED KHÔNG CHO SCROLL) */}
-            <div className="flex h-auto shrink-0 flex-col justify-between space-y-3.5 overflow-visible rounded-3xl border border-black/[0.06] bg-[#faf9f6] p-4 shadow-[0_12px_34px_rgba(40,54,47,0.04)] sm:p-4.5 lg:h-full lg:overflow-hidden">
+            <div className="flex h-auto shrink-0 flex-col space-y-3.5 overflow-visible rounded-3xl border border-ink/10 bg-canvas p-4 sm:p-4.5 lg:h-full lg:overflow-hidden">
               <div className="space-y-3">
                 <div>
                   <div className="mb-1.5 flex items-center justify-between">
@@ -618,11 +439,13 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
                 </div>
               </div>
 
-              <div className="pt-2">
+              <div className="min-h-0 space-y-3 overflow-y-auto pt-2">
+                {frontFile && <GarmentCatalogFields category={defaultCategory} itemType={itemType === undefined ? aiAttributes?.itemType ?? null : itemType}
+                  tags={tags ?? aiAttributes?.tags ?? []} onType={setItemType} onTags={setTags} language={language} />}
                 {/* Nút Tách nền */}
                 <button
                   type="button"
-                  onClick={() => void removeBackgrounds()}
+                  onClick={() => void preparePhoto('crop')}
                   disabled={!frontFile || isRemoving || isSaving}
                   className={
                     'group relative flex w-full items-center justify-center gap-2 overflow-hidden rounded-2xl px-4 py-3 text-xs font-bold text-white transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-violet-200 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none ' +
@@ -643,10 +466,20 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
                   ) : (
                     <>
                       <Sparkles size={16} />
-                      <span>{frontProcessed ? 'Tách nền lại' : 'Tách nền'}</span>
+                      <span>{batchCopy.extract}</span>
                     </>
                   )}
                 </button>
+                <div className="mt-1 flex flex-wrap gap-x-4">
+                  <button type="button" disabled={!frontFile || isRemoving || isSaving}
+                    onClick={() => void preparePhoto('original')} className="min-h-11 text-xs font-semibold text-ink underline disabled:opacity-40">
+                    {batchCopy.useOriginal}
+                  </button>
+                  <button type="button" disabled={!frontFile || isRemoving || isSaving} title={batchCopy.studioHint}
+                    onClick={() => void preparePhoto('studio')} className="min-h-11 text-xs font-semibold text-ink underline disabled:opacity-40">
+                    {batchCopy.studio}
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -678,7 +511,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
                 <PreviewCard
                   label="Trước · Đã tách"
                   url={frontProcessedUrl}
-                  emptyText="Bấm “Tách nền”"
+                  emptyText={batchCopy.preview}
                   onZoom={() => frontProcessedUrl && setZoomImage({ url: frontProcessedUrl, title: 'Trước · Đã tách' })}
                 />
                 <PreviewCard
@@ -694,19 +527,6 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
                   onZoom={() => backProcessedUrl && setZoomImage({ url: backProcessedUrl, title: 'Sau · Đã tách' })}
                 />
               </div>
-
-              <ExtractedGarmentGrid
-                items={extractedItems}
-                primaryBlob={frontProcessed}
-                defaultCategory={defaultCategory}
-                isSaving={isSaving}
-                onSaveAll={() => void saveAllExtracted()}
-                onToggle={toggleSelectCard}
-                onNameChange={updateCardName}
-                onCategoryChange={updateCardCategory}
-                onMakePrimary={applyCardToForm}
-                onZoom={setZoomImage}
-              />
 
               {error && (
                 <div

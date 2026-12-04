@@ -3,6 +3,17 @@ import { intakeCopy } from '../../../shared/wardrobe/intake-copy'
 import { wardrobePhotoTypes } from '../../../shared/wardrobe/photo-intake'
 import type { WardrobeLanguage } from '../../../shared/wardrobe/ui-language'
 
+function pastedImages(data: DataTransfer | null) {
+  if (!data) return []
+  const files = Array.from(data.files ?? [])
+  if (files.length) return files
+  return Array.from(data.items ?? []).flatMap(item => {
+    if (item.kind !== 'file' || !item.type.startsWith('image/')) return []
+    const file = item.getAsFile()
+    return file ? [file] : []
+  })
+}
+
 export function MultiPhotoPicker({ disabled, pending, current, notice, language, restore, onFiles, onSkip, onClear }: {
   disabled: boolean
   pending: readonly File[]
@@ -16,6 +27,7 @@ export function MultiPhotoPicker({ disabled, pending, current, notice, language,
 }) {
   const copy = intakeCopy[language]
   const input = useRef<HTMLInputElement>(null)
+  const area = useRef<HTMLElement>(null)
   const hint = useId()
   const [over, setOver] = useState(false)
   const [pasting, setPasting] = useState(false)
@@ -46,9 +58,24 @@ export function MultiPhotoPicker({ disabled, pending, current, notice, language,
   }
 
   const unavailable = disabled || pasting
+  useEffect(() => {
+    const dialog = area.current?.closest('[role="dialog"]')
+    if (!dialog || unavailable) return
+    const pasteInsideDialog = (event: Event) => {
+      if (event.defaultPrevented) return
+      if (event.target instanceof Node && area.current?.contains(event.target)) return
+      const files = pastedImages((event as ClipboardEvent).clipboardData)
+      if (!files.length) return
+      event.preventDefault()
+      setPasteNotice('')
+      activeFiles.current?.(files)
+    }
+    dialog.addEventListener('paste', pasteInsideDialog)
+    return () => dialog.removeEventListener('paste', pasteInsideDialog)
+  }, [unavailable])
 
   return (
-    <section lang={language} aria-label={copy.group}
+    <section ref={area} lang={language} aria-label={copy.group}
       onDragOver={event => {
         if (!event.dataTransfer.types.includes('Files')) return
         event.preventDefault()
@@ -66,16 +93,7 @@ export function MultiPhotoPicker({ disabled, pending, current, notice, language,
       }}
       onPaste={event => {
         if (unavailable) return
-        const files = Array.from(event.clipboardData.files ?? [])
-        if (!files.length) {
-          for (const item of Array.from(event.clipboardData.items ?? [])) {
-            if (item.kind === 'file' && item.type.startsWith('image/')) {
-              const file = item.getAsFile()
-              if (file) files.push(file)
-            }
-          }
-        }
-        const images = files.filter(file => file.type.startsWith('image/'))
+        const images = pastedImages(event.clipboardData)
         if (!images.length) return
         event.preventDefault()
         setPasteNotice('')

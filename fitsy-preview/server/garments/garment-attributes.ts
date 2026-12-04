@@ -1,3 +1,5 @@
+import { cleanGarmentTags, garmentTypeFor, type GarmentTagId, type GarmentTypeId } from './garment-catalog.js'
+
 /**
  * Thuộc tính "thật" của một món đồ, do model vision đọc từ ảnh lúc tách đồ (hoặc suy ra từ loại
  * cho đồ cũ). Bộ máy gợi ý dùng các trường này thay cho việc đoán qua tên món.
@@ -40,6 +42,8 @@ export type GarmentAttributes = {
   layer: GarmentLayer | null
   setId: string | null
   source: AttributeSource
+  itemType?: GarmentTypeId
+  tags?: GarmentTagId[]
 }
 
 const pickAll = <T extends string>(allowed: readonly T[], value: unknown, max: number): T[] => {
@@ -110,6 +114,8 @@ export const sanitizeGarmentAttributes = (
     : []
   const layer = pickOne(GARMENT_LAYERS, value.layer)
   const coversTorso = (coverage.length ? coverage : fallback.coverage).includes('torso')
+  const itemType = garmentTypeFor(category, value.itemType)?.id
+  const tags = cleanGarmentTags(value.tags)
   return {
     styles: styles.length ? styles : fallback.styles,
     formality: level(value.formality, fallback.formality),
@@ -122,6 +128,8 @@ export const sanitizeGarmentAttributes = (
     layer: coversTorso ? layer ?? fallback.layer ?? 'base' : null,
     setId: typeof setId === 'string' && setId ? setId : null,
     source,
+    ...(itemType ? { itemType } : {}),
+    ...(tags.length ? { tags } : {}),
   }
 }
 

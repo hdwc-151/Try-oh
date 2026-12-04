@@ -1,4 +1,6 @@
 import type { Garment, GarmentAttributes, GarmentCategory } from '../types/fitting-room'
+import type { GarmentTagId, GarmentTypeId } from '../shared/wardrobe/garment-catalog'
+import type { WardrobeLanguage } from '../shared/wardrobe/ui-language'
 import { apiFetch } from './api-client'
 
 const GARMENT_CACHE_TTL_MS = 15_000
@@ -15,6 +17,10 @@ const rememberGarments = (items: Garment[]) => {
 
 type GarmentListResponse = { items: Garment[] }
 
+export class GarmentRequestError extends Error {
+  constructor(message: string, readonly status: number) { super(message) }
+}
+
 export type CreateGarmentInput = {
   name: string
   category: GarmentCategory
@@ -25,6 +31,8 @@ export type CreateGarmentInput = {
   expectedUserId?: string
   /** Thuộc tính AI của món (nếu lấy từ kết quả tách đồ). */
   attributes?: GarmentAttributes | null
+  itemType?: GarmentTypeId | null
+  tags?: GarmentTagId[]
 }
 
 const parseError = async (response: Response) => {
@@ -80,8 +88,9 @@ export const garmentApi = {
 
   async aiExtract(
     file: File,
-    defaultCategory: GarmentCategory,
-    options?: { single?: boolean; persist?: boolean; extractOutfit?: boolean; extractAccessories?: boolean; expectedUserId?: string },
+    defaultCategory: GarmentCategory | 'auto',
+    options?: { single?: boolean; persist?: boolean; extractOutfit?: boolean; extractAccessories?: boolean; expectedUserId?: string
+      output?: 'studio' | 'crop' | 'original'; language?: WardrobeLanguage; itemType?: GarmentTypeId },
   ): Promise<AiExtractResponse> {
     const form = new FormData()
     form.set('file', file)
@@ -90,6 +99,9 @@ export const garmentApi = {
     if (options?.single) form.set('mode', 'single')
     // Lưu thẳng các món tạo được vào tủ (luồng "Tách đồ từ outfit").
     if (options?.persist) form.set('persist', 'true')
+    if (options?.output) form.set('output', options.output)
+    if (options?.language) form.set('language', options.language)
+    if (options?.itemType) form.set('itemType', options.itemType)
     if (options?.extractOutfit) {
       form.set('extractOutfit', 'true')
     }
@@ -98,7 +110,7 @@ export const garmentApi = {
     }
     const headers = options?.expectedUserId ? { 'X-Fitsy-Account': options.expectedUserId } : undefined
     const response = await apiFetch('/api/garments/ai-extract', { method: 'POST', body: form, headers })
-    if (!response.ok) throw new Error(await parseError(response))
+    if (!response.ok) throw new GarmentRequestError(await parseError(response), response.status)
     return (await response.json()) as AiExtractResponse
   },
 
@@ -117,6 +129,8 @@ export const garmentApi = {
     form.set('frontOriginal', input.frontOriginal)
     form.set('frontProcessed', input.frontProcessed, 'front-removed.webp')
     if (input.attributes) form.set('attributes', JSON.stringify(input.attributes))
+    if (input.itemType !== undefined) form.set('itemType', input.itemType ?? '')
+    if (input.tags !== undefined) form.set('tags', JSON.stringify(input.tags))
     if (input.backOriginal && input.backProcessed) {
       form.set('backOriginal', input.backOriginal)
       form.set('backProcessed', input.backProcessed, 'back-removed.webp')
@@ -134,7 +148,7 @@ export const garmentApi = {
     return garment
   },
 
-  async update(id: string, input: { name?: string; category?: GarmentCategory }): Promise<Garment> {
+  async update(id: string, input: { name?: string; category?: GarmentCategory; itemType?: GarmentTypeId | null; tags?: GarmentTagId[] }): Promise<Garment> {
     const epoch = garmentsEpoch
     const response = await apiFetch(`/api/garments/${encodeURIComponent(id)}`, {
       method: 'PATCH',

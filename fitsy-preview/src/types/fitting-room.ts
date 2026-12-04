@@ -1,3 +1,5 @@
+import type { GarmentTagId, GarmentTypeId } from '../shared/wardrobe/garment-catalog'
+
 // onepiece: đồ một mảnh che cả thân trên lẫn thân dưới (váy liền, jumpsuit, kimono, áo dài…).
 export type GarmentCategory = 'tops' | 'outerwear' | 'bottoms' | 'onepiece' | 'shoes' | 'accessories'
 
@@ -18,6 +20,8 @@ export type GarmentAttributes = {
   /** Các món tách từ cùng một ảnh outfit có chung mã bộ. */
   setId: string | null
   source: 'vision' | 'inferred' | 'user'
+  itemType?: GarmentTypeId
+  tags?: GarmentTagId[]
 }
 
 export type Garment = {

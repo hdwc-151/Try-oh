@@ -9,7 +9,7 @@ import { PressableScale } from '@/components/pressable-scale';
 import { protectedImageSource } from '@/services/api-client';
 import { colors, radius, spacing, useBrandColors } from '@/theme';
 import type { Garment } from '@/types/api';
-import { extractPhotoCopy, intakeCopy } from '../../../src/shared/wardrobe/intake-copy';
+import { extractPhotoCopy, intakeCopy, wardrobeBatchCopy } from '../../../src/shared/wardrobe/intake-copy';
 import type { WardrobeLanguage } from '../../../src/shared/wardrobe/ui-language';
 
 type OutfitExtractCardProps = {
@@ -63,7 +63,7 @@ export function OutfitExtractCard({ extracting, full, maxItems, recent, accessTo
 
     {!extracting && (full
       ? <AppText variant="caption" style={{ color: colors.destructive }}>{copy.full}</AppText>
-      : <AppText variant="caption">{copy.tip}</AppText>)}
+      : <AppText variant="caption">{wardrobeBatchCopy[language].hint}</AppText>)}
 
     {!extracting && !full && <PressableScale
       accessibilityRole="button"

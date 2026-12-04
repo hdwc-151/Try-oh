@@ -42,10 +42,15 @@ const parseAttributesField = (raw: unknown, category: GarmentCategory) => {
   if (typeof raw !== 'string' || !raw || raw.length > 4_000) return null
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown>
-    return sanitizeGarmentAttributes(parsed, category, 'vision', typeof parsed.setId === 'string' ? parsed.setId.slice(0, 64) : null)
+    return sanitizeGarmentAttributes(parsed, category, parsed.source === 'user' ? 'user' : 'vision', typeof parsed.setId === 'string' ? parsed.setId.slice(0, 64) : null)
   } catch {
     return null
   }
+}
+
+const parseTagList = (raw: unknown): unknown => {
+  if (typeof raw !== 'string' || raw.length > 250) return undefined
+  try { return JSON.parse(raw) } catch { return undefined }
 }
 
 const toResponse = (record: GarmentRecord, images: ImageStorage): GarmentResponse => ({
@@ -156,8 +161,10 @@ export function createGarmentRouter(
 
       // mode=single: luồng "Thêm món đồ" theo loại, chỉ tách 1 món và chỉ giữ chỗ 1 lượt.
       const single = request.body.mode === 'single'
+      const output = request.body.output === 'crop' ? 'crop'
+        : single && request.body.output === 'original' ? 'original' : 'studio'
       let maxGeneratedItems = Math.min(remainingSlots, single ? 1 : MAX_DETECTED_TARGETS)
-      if (credits) {
+      if (credits && output === 'studio') {
         const status = await credits.status(request.authUser)
         if (!status.unlimited) maxGeneratedItems = Math.min(maxGeneratedItems, status.remaining ?? 0)
         if (maxGeneratedItems <= 0) {
@@ -198,7 +205,8 @@ export function createGarmentRouter(
         optimizedInput,
         'image/webp',
         defaultCategory,
-        { ...extractOptions, maxItems: maxGeneratedItems },
+        { ...extractOptions, maxItems: maxGeneratedItems, output, language: request.body.language,
+          autoCategory: request.body.category === 'auto', itemType: request.body.itemType },
       )
 
       if (credits && reservation) {
@@ -352,6 +360,13 @@ export function createGarmentRouter(
       const [frontOriginalKey, frontProcessedKey, backOriginalKey, backProcessedKey] = uploads
         .map((result) => (result as PromiseFulfilledResult<string | null>).value)
 
+      const providedAttributes = parseAttributesField(request.body.attributes, category)
+      const hasCatalogChanges = request.body.itemType !== undefined || request.body.tags !== undefined
+      const attributes = hasCatalogChanges ? sanitizeGarmentAttributes({
+        ...providedAttributes,
+        ...(request.body.itemType !== undefined ? { itemType: request.body.itemType } : {}),
+        ...(request.body.tags !== undefined ? { tags: parseTagList(request.body.tags) } : {}),
+      }, category, 'user', providedAttributes?.setId) : providedAttributes
       const record: GarmentRecord = {
         id: randomUUID(),
         userId: request.authUser.id,
@@ -362,7 +377,7 @@ export function createGarmentRouter(
         backOriginalKey: backOriginalKey ?? null,
         backProcessedKey: backProcessedKey ?? null,
         createdAt: new Date().toISOString(),
-        attributes: parseAttributesField(request.body.attributes, category),
+        attributes,
       }
 
       const created = await repository.createIfBelowLimit(record, maxItems)
@@ -381,10 +396,12 @@ export function createGarmentRouter(
     }
   })
 
-  router.patch('/:id', async (request, response, next) => {
+  router.patch('/:id', requireUploadAccount, async (request, response, next) => {
     try {
       const name = typeof request.body.name === 'string' ? request.body.name.trim() : undefined
       const category = request.body.category as GarmentCategory | undefined
+      const id = request.params.id
+      if (typeof id !== 'string') throw new AuthError(400, 'Mã món đồ không hợp lệ.')
 
       if (name !== undefined && (!name || name.length > 80)) {
         response.status(400).json({ message: 'Tên món đồ phải từ 1 đến 80 ký tự.' })
@@ -398,15 +415,25 @@ export function createGarmentRouter(
       // Đổi loại đồ thì vùng cơ thể/lớp áo theo loại mới (vd. Áo -> Đồ một mảnh khoá cả ô quần),
       // các thuộc tính còn lại (phong cách, màu…) giữ nguyên.
       let attributes
-      if (category !== undefined) {
-        const existing = await repository.findById(request.authUser.id, request.params.id)
-        if (existing?.attributes && existing.category !== category) {
-          const fallback = defaultAttributesFor(category)
-          attributes = { ...existing.attributes, coverage: fallback.coverage, layer: fallback.layer, source: 'user' as const }
+      const hasCatalogChanges = Object.hasOwn(request.body, 'itemType') || Object.hasOwn(request.body, 'tags')
+      if (category !== undefined || hasCatalogChanges) {
+        const existing = await repository.findById(request.authUser.id, id)
+        if (existing) {
+          const nextCategory = category ?? existing.category
+          const prior = existing.attributes ?? defaultAttributesFor(existing.category)
+          const fallback = defaultAttributesFor(nextCategory)
+          const base = existing.category === nextCategory ? prior : { ...prior, coverage: fallback.coverage, layer: fallback.layer }
+          if (hasCatalogChanges || (existing.attributes && existing.category !== nextCategory)) {
+            attributes = sanitizeGarmentAttributes({
+              ...base,
+              ...(Object.hasOwn(request.body, 'itemType') ? { itemType: request.body.itemType } : {}),
+              ...(Object.hasOwn(request.body, 'tags') ? { tags: request.body.tags } : {}),
+            }, nextCategory, 'user', prior.setId)
+          }
         }
       }
 
-      const updated = await repository.update(request.authUser.id, request.params.id, {
+      const updated = await repository.update(request.authUser.id, id, {
         name,
         category,
         attributes,

@@ -52,12 +52,13 @@ export function stageWardrobePhoto(userId: string, kind: ExtractPhotoKind, asset
 }
 
 export async function pasteWardrobePhoto(userId: string, kind: ExtractPhotoKind): Promise<WardrobePhotoDraft | null> {
-  const value = await Clipboard.getImageAsync({ format: 'png' });
-  const prefix = 'data:image/png;base64,';
-  if (!value?.data.startsWith(prefix)) return null;
+  const value = await Clipboard.getImageAsync({ format: 'jpeg', jpegQuality: 0.86 });
+  const prefix = value?.data.match(/^data:(image\/(?:jpeg|png|webp));base64,/i)?.[0];
+  if (!value || !prefix) return null;
   const bytes = Math.floor((value.data.length - prefix.length) * 3 / 4) - (value.data.endsWith('==') ? 2 : value.data.endsWith('=') ? 1 : 0);
   if (bytes <= 0 || bytes > wardrobePhotoMaxBytes) throw new RangeError('Invalid clipboard photo size');
-  const metadata = { kind, mimeType: 'image/png', fileName: 'photo.png', width: value.size.width, height: value.size.height };
+  const mimeType = prefix.slice(5, prefix.indexOf(';')).toLowerCase();
+  const metadata = { kind, mimeType, fileName: fileNameFor(mimeType), width: value.size.width, height: value.size.height };
   if (Platform.OS === 'web') {
     const blob = await (await fetch(value.data)).blob();
     const file = new globalThis.File([blob], metadata.fileName, { type: metadata.mimeType });

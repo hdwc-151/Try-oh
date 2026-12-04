@@ -120,3 +120,51 @@ export const extractPhotoCopy = {
     categories: { tops: '上衣', outerwear: '外套', bottoms: '褲裝或裙裝', onepiece: '連身服裝', shoes: '鞋履', accessories: '配件' },
   },
 } satisfies Record<WardrobeLanguage, typeof viExtract>
+
+const viBatch = {
+  title: 'Tách món từ ảnh bộ đồ', extract: 'Tách món', extractAll: 'Tách các ảnh chờ', finish: 'Xong',
+  photo: 'Ảnh bộ đồ', preview: 'Xem trước ảnh đã chọn', useOriginal: 'Lưu ảnh gốc', chooseType: 'Chọn kiểu đồ',
+  originalHint: 'Giữ nguyên ảnh và phân loại thủ công.',
+  hint: 'Mỗi ảnh có thể tách tối đa 5 món. Fitsy giữ ảnh cắt từ ảnh gốc.',
+  working: (index: number, total: number) => `Đang xử lý ảnh ${index}/${total}…`,
+  added: (count: number) => `Đã thêm ${count} món.`,
+  notDetected: 'Chưa nhận diện được món đồ. Thử ảnh rõ hơn hoặc lưu ảnh gốc trong chế độ thêm từng món.',
+  skipped: (count: number) => `${count} món chưa tách được. Bạn có thể nhập ảnh rõ hơn.`,
+  failed: 'Dịch vụ chưa xử lý được ảnh. Ảnh vẫn nằm trong hàng chờ.',
+  uncertain: 'Mất kết nối khi xử lý. Kiểm tra Tủ đồ trước khi gửi lại ảnh.',
+  full: 'Tủ đồ đã đầy. Các ảnh còn lại vẫn nằm trong hàng chờ.',
+  retry: 'Thử ảnh chờ', remove: 'Bỏ qua ảnh này', empty: 'Chọn, kéo thả hoặc dán ảnh bộ đồ.',
+  studio: 'Tạo ảnh studio', studioHint: 'Mỗi ảnh studio tạo thành công dùng một lượt.',
+}
+
+export const wardrobeBatchCopy = {
+  vi: viBatch,
+  en: {
+    title: 'Extract items from outfit photos', extract: 'Extract item', extractAll: 'Extract pending photos', finish: 'Done',
+    photo: 'Outfit photo', preview: 'Preview selected photo', useOriginal: 'Save original photo', chooseType: 'Choose item type',
+    originalHint: 'Keep the full photo and classify it yourself.',
+    hint: 'Extract up to 5 items per photo. Fitsy keeps crops from your original photo.',
+    working: (index, total) => `Processing photo ${index}/${total}…`, added: count => `Added ${count} ${count === 1 ? 'item' : 'items'}.`,
+    notDetected: 'No items were recognized. Try a clearer photo or save the original in single-item mode.',
+    skipped: count => `${count} ${count === 1 ? 'item could' : 'items could'} not be extracted. Try a clearer photo.`,
+    failed: 'The image could not be processed. It is still in the queue.',
+    uncertain: 'The connection dropped during processing. Check your wardrobe before sending this photo again.',
+    full: 'Your wardrobe is full. The remaining photos are still queued.',
+    retry: 'Retry pending photos', remove: 'Skip this photo', empty: 'Choose, drop, or paste an outfit photo.',
+    studio: 'Create studio photo', studioHint: 'Each successful studio photo uses one image credit.',
+  },
+  'zh-Hant': {
+    title: '從穿搭照片擷取單品', extract: '擷取單品', extractAll: '擷取待處理照片', finish: '完成',
+    photo: '穿搭照片', preview: '預覽所選照片', useOriginal: '儲存原始照片', chooseType: '選擇單品款式',
+    originalHint: '保留完整照片並自行分類。',
+    hint: '每張照片最多可擷取 5 件單品，並保留原始照片的裁切結果。',
+    working: (index, total) => `正在處理第 ${index}/${total} 張照片…`, added: count => `已新增 ${count} 件單品。`,
+    notDetected: '未辨識到單品。請試用更清晰的照片，或在新增單品時儲存原始照片。',
+    skipped: count => `有 ${count} 件單品未能擷取。請試用更清晰的照片。`,
+    failed: '無法處理此照片，照片仍在待處理清單中。',
+    uncertain: '處理時連線中斷。請先查看衣櫃，再重新送出照片。',
+    full: '衣櫃已滿，其餘照片仍在待處理清單中。',
+    retry: '重試待處理的照片', remove: '略過這張照片', empty: '選擇、拖放或貼上穿搭照片。',
+    studio: '建立棚拍照片', studioHint: '每張成功產生的棚拍照片會使用一次額度。',
+  },
+} satisfies Record<WardrobeLanguage, typeof viBatch>

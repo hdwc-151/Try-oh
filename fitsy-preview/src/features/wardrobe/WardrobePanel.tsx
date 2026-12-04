@@ -12,6 +12,9 @@ import { ImageLightbox } from '../../shared/components/ImageLightbox'
 import { thumbnailProps } from '../../services/image-url'
 import { OutfitRecommendationModal } from '../outfits/recommendation/OutfitRecommendationModal'
 import { OutfitExtractModal } from './OutfitExtractModal'
+import { useWebLanguage } from '../../shared/wardrobe/use-web-language'
+import { wardrobePageCopy } from '../../shared/wardrobe/wardrobe-page-copy'
+import { extractPhotoCopy } from '../../shared/wardrobe/intake-copy'
 
 const categories = Object.keys(garmentCategoryLabels) as GarmentCategory[]
 type SearchCategory = GarmentCategory | 'all'
@@ -198,9 +201,13 @@ type WardrobePanelProps = {
   onGoToFitting?: () => void
   mode?: 'compact' | 'page'
   maxGarments?: number
+  userId?: string
 }
 
-export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', maxGarments = MAX_WARDROBE_GARMENTS }: WardrobePanelProps) {
+export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', maxGarments = MAX_WARDROBE_GARMENTS, userId }: WardrobePanelProps) {
+  const { language } = useWebLanguage()
+  const copy = wardrobePageCopy[language]
+  const labels = language === 'vi' ? garmentCategoryLabels : extractPhotoCopy[language].categories
   const [query, setQuery] = useState('')
   const [searchCategory, setSearchCategory] = useState<SearchCategory>('all')
   const [editingGarment, setEditingGarment] = useState<Garment | null>(null)
@@ -326,12 +333,12 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
   }
 
   return (
-    <aside className={'flex min-h-0 flex-col overflow-hidden rounded-[24px] border border-black/[0.08] bg-white sm:rounded-[32px] ' + (mode === 'page' ? 'min-h-[520px] sm:min-h-[620px]' : 'lg:h-full')}>
+    <aside lang={language} className={'flex min-h-0 flex-col overflow-hidden rounded-[24px] border border-ink/10 bg-panel sm:rounded-[32px] ' + (mode === 'page' ? 'min-h-[520px] sm:min-h-[620px]' : 'lg:h-full')}>
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-3.5 pt-5 sm:px-6">
         <div className="flex items-center gap-2.5">
-          <h2 className="font-display text-2xl font-bold tracking-tight text-ink">Tủ đồ</h2>
+          <h2 className="font-display text-2xl font-bold tracking-tight text-ink">{copy.wardrobe}</h2>
           <span className="rounded-full border border-black/[0.08] bg-black/[0.03] px-2.5 py-0.5 text-xs font-semibold text-ink/60">
-            {garments.length} món
+            {copy.count(garments.length)}
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -339,10 +346,10 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
             type="button"
             onClick={() => setIsRecommendationOpen(true)}
             className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-full border border-black/15 bg-white px-3.5 py-2 text-xs font-semibold text-ink transition hover:bg-black/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114]"
-            title="Gợi ý outfit tự động"
+            title={copy.suggest}
           >
             <Sparkles size={13} className="text-amber-500" />
-            <span>Gợi ý phối đồ</span>
+            <span>{copy.suggest}</span>
           </button>
           {onGoToFitting && (
             <button
@@ -350,7 +357,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
               onClick={onGoToFitting}
               className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-full border border-black/15 bg-white px-3.5 py-2 text-xs font-semibold text-ink transition hover:bg-black/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114]"
             >
-              <span>Phòng thử</span>
+              <span>{copy.fitting}</span>
               <ArrowRight size={13} />
             </button>
           )}
@@ -359,20 +366,19 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
             onClick={() => setIsOutfitExtractOpen(true)}
             disabled={isWardrobeFull}
             className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-full border border-black/15 bg-white px-3.5 py-2 text-xs font-semibold text-ink transition hover:bg-black/[0.03] disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114]"
-            title="Tải ảnh bộ đang mặc, AI tách từng món vào tủ"
           >
             <ImagePlus size={13} />
-            <span>Tách từ outfit</span>
+            <span>{copy.extract}</span>
           </button>
           <button
             type="button"
             onClick={onAddGarment}
             disabled={isWardrobeFull}
             className="inline-flex min-h-[44px] sm:min-h-9 items-center gap-1.5 rounded-full bg-[#111114] px-4 text-xs font-bold text-white transition hover:bg-black dark:bg-white dark:text-black dark:hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114]"
-            aria-label={`Thêm ${garmentCategoryLabels[activeCategory].toLowerCase()}`}
+            aria-label={copy.add(labels[activeCategory])}
           >
             <Plus size={15} />
-            <span>{isWardrobeFull ? 'Tủ đồ đã đầy' : `Thêm ${garmentCategoryLabels[activeCategory].toLowerCase()}`}</span>
+            <span>{isWardrobeFull ? copy.full : copy.add(labels[activeCategory])}</span>
           </button>
         </div>
       </div>
@@ -380,13 +386,13 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
       {mode === 'page' && <AccountStarterCloset />}
       <div className="px-4 pb-3">
         <div className="mb-3">
-          <SearchField label="Tìm trong tủ đồ" placeholder="Tìm trang phục hoặc phụ kiện…" value={query} onChange={value => {
+          <SearchField label={copy.search} placeholder={copy.searchGarmentHint} value={query} onChange={value => {
             if (!value.trim()) setSearchCategory('all')
             setQuery(value)
             setVisibleLimit(mode === 'page' ? 40 : 20)
           }} />
           {searching && !isLoading && !error && (
-            <p role="status" className="mt-2 text-xs text-ink/70">{visibleGarments.length} món phù hợp</p>
+            <p role="status" className="mt-2 text-xs text-ink/70">{copy.found(visibleGarments.length)}</p>
           )}
         </div>
         {selectionNotice && (
@@ -398,7 +404,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
           ref={tabListRef}
           className="wardrobe-tab-track scrollbar-none flex gap-1 overflow-x-auto rounded-2xl border border-black/[0.04] bg-black/[0.03] p-1"
           role="tablist"
-          aria-label="Nhóm trang phục và phụ kiện"
+          aria-label={copy.groups}
         >
           <span className="wardrobe-tab-indicator" aria-hidden="true" />
           {(searching ? searchCategories : categories).map((category) => (
@@ -417,7 +423,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
                 currentTab === category ? 'wardrobe-tab-button-active font-bold text-white' : 'text-ink/55 hover:text-ink'
               )}
             >
-              {category === 'all' ? 'Tất cả' : garmentCategoryLabels[category]}
+              {category === 'all' ? copy.all : labels[category]}
             </button>
           ))}
         </div>
@@ -433,7 +439,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
         <div key={currentTab} className="wardrobe-tab-panel">
           {isLoading ? (
             <div className="grid h-full min-h-[240px] place-items-center text-ink/40">
-              <LoaderCircle className="animate-spin" size={24} aria-label="Đang tải tủ đồ" />
+              <LoaderCircle className="animate-spin" size={24} aria-label={copy.loading} />
             </div>
           ) : visibleGarments.length === 0 ? (
             <div className="grid h-full min-h-[240px] place-items-center rounded-2xl border border-dashed border-black/10 bg-black/[0.015] p-6 text-center">
@@ -441,8 +447,8 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
                 <span className="mx-auto mb-2 grid size-10 place-items-center rounded-xl border border-black/[0.08] bg-white text-ink/60">
                   <ImagePlus size={18} />
                 </span>
-                <p className="text-xs font-bold text-ink">{searching ? 'Không tìm thấy món phù hợp' : `Chưa có ${garmentCategoryLabels[activeCategory].toLowerCase()}`}</p>
-                <p className="mt-0.5 text-xs text-ink/45">{searching ? 'Đổi từ khóa hoặc chọn Tất cả để tìm trong các nhóm.' : 'Tải ảnh trang phục lên.'}</p>
+                <p className="text-xs font-bold text-ink">{searching ? copy.none : copy.emptyGarments}</p>
+                <p className="mt-0.5 text-xs text-ink/60">{searching ? copy.tryFilter : copy.addPhoto}</p>
                 {!searching && (
                 <button
                   type="button"
@@ -450,7 +456,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
                   className="mt-3 inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-full bg-[#111114] px-4 py-2 text-xs font-bold text-white transition hover:bg-black dark:bg-white dark:text-black dark:hover:bg-neutral-200 focus-visible:outline-none"
                 >
                   <Plus size={13} />
-                  <span>Thêm món đầu tiên</span>
+                  <span>{copy.first}</span>
                 </button>
                 )}
               </div>
@@ -474,7 +480,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
                   onClick={() => setVisibleLimit((current) => current + (mode === 'page' ? 40 : 20))}
                   className="col-span-full mx-auto mt-2 min-h-[44px] sm:min-h-0 rounded-full border border-black/10 bg-white px-5 py-2.5 text-xs font-bold text-ink shadow-sm transition hover:border-black/20 hover:bg-black/[0.03]"
                 >
-                  Hiện thêm {Math.min(mode === 'page' ? 40 : 20, visibleGarments.length - renderedGarments.length)} món
+                  {copy.more(Math.min(mode === 'page' ? 40 : 20, visibleGarments.length - renderedGarments.length))}
                 </button>
               )}
             </div>
@@ -523,6 +529,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
 
       {isOutfitExtractOpen && (
         <OutfitExtractModal
+          userId={userId}
           remainingSlots={Math.max(0, maxGarments - garments.length)}
           onClose={() => setIsOutfitExtractOpen(false)}
         />

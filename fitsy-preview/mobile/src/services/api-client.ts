@@ -51,6 +51,7 @@ export async function apiRequest<T>(path: string, init: ApiRequestInit = {}): Pr
       headers.set('Authorization', 'Bearer ' + data.session.access_token);
     }
     if (!isReadRequest) headers.set('X-Fitting-Room-Request', '1');
+    if (expectedUserId) headers.set('X-Fitsy-Account', expectedUserId);
     headers.set('X-Client-Channel', clientChannel);
     const request = () => expoFetch(apiBaseUrl + path, {
       ...requestInit,

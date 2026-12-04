@@ -24,7 +24,10 @@ export function imageUploadFile(asset: ImagePickerAsset, fallbackName: string): 
     throw new Error('Không thể đọc ảnh đã chọn. Vui lòng chọn lại ảnh.');
   }
 
-  const rawMimeType = (asset.mimeType || localFile.type || mimeFromName(asset.fileName || localFile.name)).toLowerCase();
+  const uriMime = mimeFromName(localFile.name);
+  const reported = (asset.mimeType || localFile.type || '').toLowerCase();
+  const rawMimeType = supportedMimeTypes.has(reported) || reported === 'image/jpg'
+    ? reported : uriMime || mimeFromName(asset.fileName || '');
   const mimeType = rawMimeType === 'image/jpg' ? 'image/jpeg' : rawMimeType;
   if (!supportedMimeTypes.has(mimeType)) {
     throw new Error('Ảnh cần có định dạng JPG, PNG hoặc WebP.');
@@ -36,9 +39,12 @@ export function imageUploadFile(asset: ImagePickerAsset, fallbackName: string): 
     throw new Error('Ảnh vượt quá 10 MB. Vui lòng chọn ảnh nhỏ hơn.');
   }
 
-  const sourceName = asset.fileName || localFile.name || fallbackName;
+  const sourceName = localFile.name || asset.fileName || fallbackName;
   const name = /\.(jpe?g|png|webp)$/i.test(sourceName) ? sourceName : fallbackName;
-  if (asset.file) return asset.file as ExpoMultipartFile;
+  if (asset.file) {
+    const file = asset.file.type === mimeType ? asset.file : new globalThis.File([asset.file], name, { type: mimeType });
+    return file as ExpoMultipartFile;
+  }
   return {
     name,
     type: mimeType,

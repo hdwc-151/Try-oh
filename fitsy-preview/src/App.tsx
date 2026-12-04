@@ -248,6 +248,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
           <main className="mx-auto w-full max-w-[1680px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
             <WardrobePanel
               mode="page"
+              userId={user.id}
               onAddGarment={openGarmentUpload}
               onGoToFitting={() => navigate('fitting')}
               maxGarments={entitlements.wardrobeItems}
