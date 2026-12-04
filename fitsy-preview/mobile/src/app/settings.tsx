@@ -7,6 +7,7 @@ import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { Notice } from '@/components/notice';
 import { SettingsLanguage } from '@/components/settings-language';
+import { DeleteAccountSettings, SupportSettings } from '@/components/account-actions';
 import { PressableScale } from '@/components/pressable-scale';
 import { ScreenError, ScreenLoading } from '@/components/screen-state';
 import { TextField } from '@/components/text-field';
@@ -31,7 +32,10 @@ export default function SettingsRoute() {
   if (social.data === undefined) return <View style={{ flex: 1, backgroundColor: colors.background }}>
     {social.error ? <ScreenError message={errorMessage(social.error, 'Không thể tải cài đặt.')} onRetry={() => void social.refetch()}/>
       : <ScreenLoading variant="cards" label="Đang tải cài đặt…"/>}
-    <View style={{ paddingHorizontal: spacing.md, paddingBottom: spacing.md }}><SettingsLanguage /></View>
+    <View style={{ paddingHorizontal: spacing.md, paddingBottom: spacing.md, gap: spacing.sm }}>
+      {!!social.error && <SupportSettings />}
+      <SettingsLanguage />
+    </View>
   </View>;
   return <SettingsContent snapshot={social.data}/>;
 }
@@ -131,18 +135,6 @@ function SettingsContent({ snapshot }: { snapshot: SocialSnapshot }) {
       setPasswordFeedback({ tone: 'success', text: 'Đổi mật khẩu thành công.' });
     },
     onError: (error) => setPasswordFeedback({ tone: 'error', text: errorMessage(error, 'Không thể đổi mật khẩu.') }),
-  });
-
-  const deleteAccount = useMutation({
-    mutationFn: () => apiRequest('/api/auth/account', {
-      method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ confirmation: 'DELETE' }),
-    }),
-    onSuccess: async () => {
-      await supabase.auth.signOut({ scope: 'local' });
-    },
-    onError: (error) => setAccountFeedback({ tone: 'error', text: errorMessage(error, 'Không thể xóa tài khoản.') }),
   });
 
   const savePrivacy = useMutation({
@@ -324,22 +316,16 @@ function SettingsContent({ snapshot }: { snapshot: SocialSnapshot }) {
         />
       </SettingsCard>
 
-      <SettingsCard title="Xóa tài khoản">
-        <AppText variant="subhead">Xóa hồ sơ, ảnh, tủ đồ, outfit và nội dung đã đăng. Hành động này không thể hoàn tác.</AppText>
-        <AppButton
-          title="Xóa vĩnh viễn tài khoản"
-          variant="destructive"
-          loading={deleteAccount.isPending}
-          onPress={() => Alert.alert(
-            'Xóa vĩnh viễn tài khoản?',
-            'Dữ liệu cá nhân và nội dung đã đăng sẽ bị xóa. Giao dịch bắt buộc lưu sẽ được ẩn danh.',
-            [
-              { text: 'Hủy', style: 'cancel' },
-              { text: 'Xóa tài khoản', style: 'destructive', onPress: () => deleteAccount.mutate() },
-            ],
-          )}
-        />
-      </SettingsCard>
+      <SupportSettings />
+      {!!auth.session?.user.id && <DeleteAccountSettings key={auth.session.user.id} onDelete={async () => {
+        const expectedUserId = auth.session?.user.id;
+        if (!expectedUserId) return;
+        await apiRequest('/api/auth/account', {
+          method: 'DELETE', headers: { 'Content-Type': 'application/json' }, expectedUserId,
+          body: JSON.stringify({ confirmation: 'DELETE', expectedUserId }),
+        });
+        await supabase.auth.signOut({ scope: 'local' });
+      }}/>}
       <SettingsLanguage />
     </KeyboardScrollView>
   );

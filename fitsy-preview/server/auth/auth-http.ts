@@ -460,6 +460,9 @@ export function createAuthRouter(
       if (request.body?.confirmation !== 'DELETE') {
         throw new AuthError(400, 'Vui lòng xác nhận xóa tài khoản.')
       }
+      if (request.body.expectedUserId !== undefined && request.body.expectedUserId !== user.id) {
+        throw new AuthError(409, 'Tài khoản đã thay đổi. Mở lại Cài đặt để tiếp tục.')
+      }
       if (!auth.deleteAccount) throw new AuthError(501, 'Xóa tài khoản chưa được hỗ trợ.')
       const token = readAccessToken(request)
       if (deleteAccountData) await deleteAccountData(user, token)

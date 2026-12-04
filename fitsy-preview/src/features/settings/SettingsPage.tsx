@@ -14,7 +14,6 @@ import {
   Settings,
   Shield,
   Sun,
-  Trash2,
   UserRound,
   UserX,
 } from 'lucide-react'
@@ -25,8 +24,7 @@ import { authApi } from '../../services/auth-api'
 import { socialApi } from '../../services/social-api'
 import type { AuthUser } from '../../types/auth'
 import { Avatar } from '../../shared/components/Avatar'
-import { ConfirmDialog } from '../../shared/components/ConfirmDialog'
-import { DestructionCountdownBar } from './DestructionCountdownBar'
+import { DeleteAccountPanel, SupportPanel } from './AccountActions'
 import { LanguageFooter } from './LanguageFooter'
 
 type SettingsPageProps = {
@@ -89,10 +87,6 @@ export function SettingsPage({
   const [socialLoading, setSocialLoading] = useState(true)
   const [socialBusy, setSocialBusy] = useState(false)
   const [socialMessage, setSocialMessage] = useState<Message>(null)
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
-  const [destructionActive, setDestructionActive] = useState(false)
-  const [deletingAccount, setDeletingAccount] = useState(false)
-  const [deleteMessage, setDeleteMessage] = useState<Message>(null)
 
   const loadSocialSettings = useCallback(async () => {
     setSocialLoading(true)
@@ -220,30 +214,6 @@ export function SettingsPage({
     if (saved) setSocialMessage({ type: 'success', text: 'Đã lưu quyền riêng tư.' })
   }
 
-  const startDeleteCountdown = () => {
-    setDeleteMessage(null)
-    setDeleteDialogOpen(false)
-    setDestructionActive(true)
-  }
-
-  const cancelDeleteCountdown = () => {
-    setDestructionActive(false)
-    setDeleteMessage({ type: 'success', text: 'Đã hủy yêu cầu xóa tài khoản.' })
-  }
-
-  const deleteAccount = async () => {
-    setDestructionActive(false)
-    setDeletingAccount(true)
-    setDeleteMessage(null)
-    try {
-      await authApi.deleteAccount()
-      window.location.assign('/')
-    } catch (cause) {
-      setDeleteMessage({ type: 'error', text: cause instanceof Error ? cause.message : 'Không thể xóa tài khoản.' })
-      setDeletingAccount(false)
-    }
-  }
-
   const sections: Array<{ id: SettingsSection; label: string; icon: typeof Settings }> = [
     { id: 'account', label: 'Tài khoản', icon: UserRound },
     { id: 'privacy', label: 'Quyền riêng tư', icon: Shield },
@@ -332,15 +302,8 @@ export function SettingsPage({
               </SettingsCard>
               </>}
 
-              <section className="flex flex-col gap-4 rounded-[26px] border border-red-100 bg-red-50/70 p-5 sm:flex-row sm:items-center sm:justify-between lg:col-span-2">
-                <div>
-                  <h2 className="text-sm font-bold text-red-900">Tài khoản</h2>
-                  <Feedback message={deleteMessage} />
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={onLogout} disabled={isLoggingOut || deletingAccount} className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-4 py-2.5 text-xs font-bold text-red-700 transition hover:bg-red-50 disabled:opacity-50">{isLoggingOut ? <Loader2 size={13} className="animate-spin" /> : <LogOut size={13} />} Đăng xuất</button>
-                  <button type="button" onClick={() => setDeleteDialogOpen(true)} disabled={deletingAccount} className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-red-700 disabled:opacity-50"><Trash2 size={13} /> Xóa tài khoản</button>
-                </div>
+              <section className="flex justify-end lg:col-span-2">
+                <button type="button" onClick={onLogout} disabled={isLoggingOut} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-ink/20 bg-panel px-4 text-xs font-semibold text-ink disabled:opacity-50">{isLoggingOut ? <Loader2 size={13} className="animate-spin" /> : <LogOut size={13} />} Đăng xuất</button>
               </section>
             </section>
           )}
@@ -423,22 +386,14 @@ export function SettingsPage({
           )}
         </div>
       </div>
+      <div className="mt-6 space-y-2">
+        <SupportPanel />
+        <DeleteAccountPanel key={user.id} onDelete={async () => {
+          await authApi.deleteAccount(user.id)
+          window.location.assign('/')
+        }} />
+      </div>
       <LanguageFooter />
-      <ConfirmDialog
-        open={deleteDialogOpen}
-        title="Xóa vĩnh viễn tài khoản?"
-        description="Toàn bộ dữ liệu cá nhân sẽ bị xoá vĩnh viễn."
-        confirmLabel="Xóa tài khoản"
-        isBusy={deletingAccount}
-        onCancel={() => setDeleteDialogOpen(false)}
-        onConfirm={startDeleteCountdown}
-      />
-      <DestructionCountdownBar
-        open={destructionActive}
-        durationSeconds={10}
-        onCancel={cancelDeleteCountdown}
-        onComplete={() => void deleteAccount()}
-      />
     </main>
   )
 }

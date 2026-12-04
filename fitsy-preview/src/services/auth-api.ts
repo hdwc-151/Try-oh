@@ -128,11 +128,11 @@ export const authApi = {
     if (!response.ok) throw new Error(await parseError(response))
   },
 
-  async deleteAccount(): Promise<void> {
+  async deleteAccount(expectedUserId: string): Promise<void> {
     const response = await apiFetch('/api/auth/account', {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ confirmation: 'DELETE' }),
+      body: JSON.stringify({ confirmation: 'DELETE', expectedUserId }),
     })
     if (!response.ok) throw new Error(await parseError(response))
   },
