@@ -82,6 +82,8 @@ describe('PostgresUserDataRepository: tín hiệu hành vi', () => {
     for (let i = 0; i < 5; i++) {
       await repository.addFeedbackEvent(USER, { kind: 'applied', garmentIds: [`a${i}`, `b${i}`], removedId: null }, keepSince, 3)
     }
+    // UUID không biểu thị thứ tự ghi nếu đồng hồ thử nghiệm trả cùng thời điểm.
+    await test.pool.query("UPDATE outfit_feedback SET created_at = now() - interval '1 day' WHERE user_id=$1", [USER])
     await repository.addFeedbackEvent(USER, { kind: 'swapped', garmentIds: ['p', 'q'], removedId: 'q' }, keepSince, 3)
     const events = await repository.listFeedbackSince(USER, keepSince, 100)
     expect(events).toHaveLength(3)
