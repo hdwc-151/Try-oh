@@ -10,6 +10,9 @@ import { PostCard } from '../social/PostCard'
 import { PostComposer } from '../social/PostComposer'
 import { PollCard } from '../social/Voting'
 import { UserProfileModal } from '../social/UserProfileModal'
+import { partnerPath } from '../../shared/account/policy-catalog'
+import { useWebLanguage } from '../../shared/wardrobe/use-web-language'
+import { partnerCopy } from '../partners/partner-copy'
 
 export function KocStudioPage({
   user,
@@ -21,6 +24,7 @@ export function KocStudioPage({
   onOpenUserProfile?: (id: string) => void
 }) {
   const isCreator = user.role === 'koc' || user.role === 'admin'
+  const { language } = useWebLanguage()
   const [data, setData] = useState<SocialSnapshot | null>(null)
   const [error, setError] = useState('')
   const [compose, setCompose] = useState(false)
@@ -85,14 +89,17 @@ export function KocStudioPage({
             </h1>
           </div>
         </div>
-        {isCreator && (
+        {isCreator && <div className="flex flex-wrap items-center gap-2">
+          <a href={partnerPath} className="inline-flex min-h-11 items-center rounded-full border border-ink/15 px-4 text-sm font-semibold hover:bg-ink/5">
+            {partnerCopy[language].heading}
+          </a>
           <button
             onClick={() => setCompose((current) => !current)}
             className="flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-sm font-bold text-white shadow-md transition hover:bg-black active:scale-95"
           >
             <Plus size={16} /> Tải outfit
           </button>
-        )}
+        </div>}
       </header>
 
       {error && (

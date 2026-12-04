@@ -1,4 +1,4 @@
-import { isPolicyTopic, policyCopy, policyTopics } from '../../shared/account/policy-catalog'
+import { isPolicyTopic, partnerPath, policyCopy, policyTopics } from '../../shared/account/policy-catalog'
 import { useWebLanguage } from '../../shared/wardrobe/use-web-language'
 import { LanguageFooter } from './LanguageFooter'
 
@@ -19,6 +19,7 @@ export function PublicPoliciesPage() {
             <summary className="cursor-pointer px-4 py-3 font-semibold">{copy.topics[topic].title}</summary>
             <div className="space-y-3 border-t border-ink/10 p-4 text-sm leading-relaxed text-ink/80">
               {copy.topics[topic].points.map(point => <p key={point}>{point}</p>)}
+              {topic === 'partners' && <a className="inline-flex min-h-11 items-center font-semibold underline" href={partnerPath}>{copy.partners}</a>}
             </div>
           </details>
         ))}

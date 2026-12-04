@@ -18,11 +18,12 @@ import { useFittingRoomStore } from './store/useFittingRoomStore'
 import type { AuthUser } from './types/auth'
 import { MAX_SELECTED_GARMENTS } from './types/fitting-room'
 import { FREE_ENTITLEMENTS } from './types/plans'
-import { policyPath } from './shared/account/policy-catalog'
+import { partnerPath, policyPath } from './shared/account/policy-catalog'
 
 const AuthPage = lazy(() => import('./features/auth/AuthPage').then((module) => ({ default: module.AuthPage })))
 const LandingPage = lazy(() => import('./features/landing/LandingPage').then((module) => ({ default: module.LandingPage })))
 const PublicPoliciesPage = lazy(() => import('./features/settings/PublicPoliciesPage').then((module) => ({ default: module.PublicPoliciesPage })))
+const PartnerPage = lazy(() => import('./features/partners/PartnerPage').then((module) => ({ default: module.PartnerPage })))
 const AdminPage = lazy(() => import('./features/admin/AdminPage').then((module) => ({ default: module.AdminPage })))
 const KocStudioPage = lazy(() => import('./features/koc/KocStudioPage').then((module) => ({ default: module.KocStudioPage })))
 const ShopPage = lazy(() => import('./features/shop/ShopPage').then((module) => ({ default: module.ShopPage })))
@@ -634,8 +635,23 @@ function AccountApp() {
 const GuestPoll = lazy(() => import('./features/social/GuestPoll').then((m) => ({ default: m.GuestPoll })))
 
 export default function App() {
-  if (window.location.pathname.replace(/\/+$/, '') === policyPath) {
+  const path = window.location.pathname.replace(/\/+$/, '')
+  useEffect(() => {
+    if (path !== policyPath && path !== partnerPath) return
+    const preference = readStoredValue(storageKeys.theme)
+    const system = window.matchMedia('(prefers-color-scheme: dark)')
+    const syncTheme = () => document.documentElement.classList.toggle('dark', preference === 'dark' || (!preference && system.matches))
+    syncTheme()
+    if (!preference) {
+      system.addEventListener('change', syncTheme)
+      return () => system.removeEventListener('change', syncTheme)
+    }
+  }, [path])
+  if (path === policyPath) {
     return <Suspense fallback={<PageFallback />}><PublicPoliciesPage /></Suspense>
+  }
+  if (path === partnerPath) {
+    return <Suspense fallback={<PageFallback />}><PartnerPage /></Suspense>
   }
   const match = /^\/p\/([a-f0-9-]{36})\/?$/i.exec(window.location.pathname)
   return match ? <Suspense fallback={<PageFallback />}><GuestPoll slug={match[1]} /></Suspense> : <AccountApp />
