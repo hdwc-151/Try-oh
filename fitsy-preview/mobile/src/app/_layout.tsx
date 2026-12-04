@@ -15,6 +15,7 @@ import { colors } from '@/theme';
 import { ModalCloseButton } from '@/components/modal-close-button';
 import { useWardrobeLanguage } from '@/hooks/use-wardrobe-language';
 import { languageUi } from '../../../src/shared/wardrobe/ui-language';
+import { policyCopy } from '../../../src/shared/account/policy-catalog';
 
 // Bật theo dõi lỗi sớm nhất có thể; không có EXPO_PUBLIC_SENTRY_DSN thì không làm gì.
 initObservability();
@@ -88,6 +89,7 @@ function RootNavigator() {
           <Stack.Screen name="(tabs)" options={{ headerShown: false, animation: 'fade' }} />
           <Stack.Screen name="plans" options={{ title: labels.plans, headerBackTitle: labels.profile }} />
           <Stack.Screen name="settings" options={{ title: labels.settings, headerBackTitle: labels.profile }} />
+          <Stack.Screen name="policies" options={{ title: policyCopy[language].title, headerBackTitle: labels.settings }} />
           <Stack.Screen name="live-preview" options={{ title: 'Thử trực tiếp', headerBackTitle: 'Phòng thử' }} />
           <Stack.Screen name="compare" options={{ title: 'Trước / Sau', presentation: 'fullScreenModal', animation: 'fade', headerLeft: () => <ModalCloseButton/> }} />
           <Stack.Screen name="share-card" options={{ title: 'Chia sẻ outfit', headerBackTitle: 'Quay lại' }} />

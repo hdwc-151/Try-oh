@@ -9,13 +9,14 @@ import { useWardrobeLanguage } from '@/hooks/use-wardrobe-language';
 import { radius, spacing } from '@/theme';
 import { accountCopy, deletePhraseMatches, supportContacts, supportTopics, type SupportTopic } from '../../../src/shared/account/account-copy';
 
-function SettingsDisclosure({ title, children, destructive = false, onCollapse }: {
+function SettingsDisclosure({ title, children, destructive = false, onCollapse, expandedByDefault = false }: {
   title: string;
   children: React.ReactNode;
   destructive?: boolean;
   onCollapse?: () => void;
+  expandedByDefault?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(expandedByDefault);
   const dark = useColorScheme() === 'dark';
   const ink = dark ? '#f2f1ed' : '#252624';
   return <View style={{ borderWidth: 1, borderColor: dark ? '#464643' : '#deded8', backgroundColor: dark ? '#20201f' : '#fff', borderRadius: radius.lg }}>
@@ -31,14 +32,14 @@ function SettingsDisclosure({ title, children, destructive = false, onCollapse }
   </View>;
 }
 
-export function SupportSettings() {
+export function SupportSettings({ expandedByDefault }: { expandedByDefault?: boolean }) {
   const { language } = useWardrobeLanguage();
   const copy = accountCopy[language];
   const [topic, setTopic] = useState<SupportTopic>('account');
   const [draft, setDraft] = useState('');
   const [notice, setNotice] = useState('');
   const ink = useColorScheme() === 'dark' ? '#f2f1ed' : '#252624';
-  return <SettingsDisclosure title={copy.support}>
+  return <SettingsDisclosure title={copy.support} expandedByDefault={expandedByDefault}>
     <AppText variant="caption" style={{ color: ink }}>{copy.email}{supportContacts.email ? '  ' + supportContacts.email : ''}</AppText>
     <AppText variant="caption" style={{ color: ink }}>{copy.phone}{supportContacts.phone ? '  ' + supportContacts.phone : ''}</AppText>
     <AppText variant="subhead" style={{ color: ink }}>{copy.topic}</AppText>

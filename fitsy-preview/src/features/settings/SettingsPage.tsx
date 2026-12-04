@@ -9,7 +9,6 @@ import {
   LogOut,
   Mail,
   Moon,
-  Palette,
   RotateCcw,
   Settings,
   Shield,
@@ -26,6 +25,9 @@ import type { AuthUser } from '../../types/auth'
 import { Avatar } from '../../shared/components/Avatar'
 import { DeleteAccountPanel, SupportPanel } from './AccountActions'
 import { LanguageFooter } from './LanguageFooter'
+import { findSettings, settingsCopy, type SettingId } from '../../shared/account/settings-directory'
+import { policyPath } from '../../shared/account/policy-catalog'
+import { useWebLanguage } from '../../shared/wardrobe/use-web-language'
 
 type SettingsPageProps = {
   user: AuthUser
@@ -69,6 +71,10 @@ export function SettingsPage({
   onReplayOnboarding,
   onUserUpdate,
 }: SettingsPageProps) {
+  const { language } = useWebLanguage()
+  const directory = settingsCopy[language]
+  const [query, setQuery] = useState('')
+  const [jump, setJump] = useState<SettingId | null>(null)
   const [section, setSection] = useState<SettingsSection>(readSection)
   const [displayName, setDisplayName] = useState(user.displayName)
   const [savingName, setSavingName] = useState(false)
@@ -99,7 +105,20 @@ export function SettingsPage({
     }
   }, [])
 
-  useEffect(() => { void loadSocialSettings() }, [loadSocialSettings])
+  useEffect(() => { if (section === 'privacy') void loadSocialSettings() }, [loadSocialSettings, section])
+
+  useEffect(() => {
+    if (!jump) return
+    const target = document.getElementById('setting-' + jump)
+    if (!target) return
+    if (jump === 'support') {
+      const details = target.querySelector('details')
+      if (details) details.open = true
+    }
+    target.scrollIntoView({ block: 'start' })
+    target.focus({ preventScroll: true })
+    setJump(null)
+  }, [jump, section, socialLoading])
 
   const selectSection = (next: SettingsSection) => {
     setSection(next)
@@ -214,36 +233,45 @@ export function SettingsPage({
     if (saved) setSocialMessage({ type: 'success', text: 'Đã lưu quyền riêng tư.' })
   }
 
-  const sections: Array<{ id: SettingsSection; label: string; icon: typeof Settings }> = [
-    { id: 'account', label: 'Tài khoản', icon: UserRound },
-    { id: 'privacy', label: 'Quyền riêng tư', icon: Shield },
-    { id: 'appearance', label: 'Giao diện', icon: Palette },
-  ]
+  const groups = findSettings(language, query)
+  function openSetting(item: SettingId) {
+    if (item === 'plans') { onNavigate('plans'); return }
+    if (item === 'profile' || item === 'security') selectSection('account')
+    if (item === 'visibility' || item === 'blocked') selectSection('privacy')
+    if (item === 'appearance') selectSection('appearance')
+    setJump(item)
+  }
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
+    <main lang={language} className="mx-auto w-full max-w-6xl px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
       <div className="mb-6 flex items-center gap-4">
         <button type="button" onClick={() => onNavigate('profile')} className="grid min-h-[44px] min-w-[44px] sm:min-h-10 sm:min-w-10 sm:size-10 shrink-0 place-items-center rounded-full border border-black/[0.08] bg-white text-ink/60 shadow-xs transition hover:bg-black/5 dark:hover:bg-white/5" aria-label="Quay lại hồ sơ"><ArrowLeft size={17} /></button>
-        <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">Cài đặt</h1>
+        <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">{directory.title}</h1>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
-        <nav className="scrollbar-none flex gap-2 overflow-x-auto pb-1 lg:sticky lg:top-24 lg:flex-col lg:self-start lg:pb-0" aria-label="Danh mục cài đặt">
-          {sections.map(item => {
-            const Icon = item.icon
-            const active = section === item.id
-            return (
-              <button key={item.id} type="button" onClick={() => selectSection(item.id)} aria-current={active ? 'page' : undefined} className={`flex shrink-0 items-center gap-3 rounded-2xl px-4 py-3 text-left text-sm font-bold transition ${active ? 'bg-[#111114] text-white' : 'border border-black/[0.06] bg-white/70 text-ink/55 hover:bg-white hover:text-ink'}`}>
-                <Icon size={17} /> {item.label}
-              </button>
-            )
-          })}
+      <div className="grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
+        <nav className="space-y-3 lg:sticky lg:top-24 lg:self-start" aria-label={directory.title}>
+          <label className="block text-sm font-semibold">
+            {directory.search}
+            <input type="search" value={query} onChange={event => setQuery(event.target.value)} className={fieldClass} />
+          </label>
+          {groups.map(group => <div key={group.id} className="rounded-xl border border-ink/15 bg-panel px-3 py-2">
+            <h2 className="px-2 pt-1 text-xs font-semibold text-ink/75">{directory.groups[group.id]}</h2>
+            <ul>
+              {group.items.map(item => <li key={item}>
+                {item === 'policies'
+                  ? <a href={policyPath} className="flex min-h-11 items-center rounded-lg px-2 text-sm font-medium hover:bg-ink/5">{directory.items[item]}</a>
+                  : <button type="button" onClick={() => openSetting(item)} className="block min-h-11 w-full rounded-lg px-2 text-left text-sm font-medium hover:bg-ink/5">{directory.items[item]}</button>}
+              </li>)}
+            </ul>
+          </div>)}
+          {groups.length === 0 && <p role="status" className="text-sm">{directory.noResults}</p>}
         </nav>
 
         <div className="min-w-0">
           {section === 'account' && (
             <section className="grid gap-5 lg:grid-cols-2">
-              <SettingsCard icon={UserRound} title="Thông tin cá nhân">
+              <SettingsCard id="setting-profile" icon={UserRound} title="Thông tin cá nhân">
                 <form onSubmit={(event) => void saveName(event)}>
                   <label className="text-xs font-bold text-ink/55">Tên hiển thị
                     <input value={displayName} onChange={(event) => setDisplayName(event.target.value.slice(0, 50))} minLength={2} maxLength={50} required className={fieldClass} />
@@ -268,11 +296,11 @@ export function SettingsPage({
               </SettingsCard>
 
               {user.hasPassword === false ? (
-                <SettingsCard icon={KeyRound} title="Đăng nhập bằng Google" className="lg:col-span-2">
+                <SettingsCard id="setting-security" icon={KeyRound} title="Đăng nhập bằng Google" className="lg:col-span-2">
                   <p className="text-xs text-ink/60">Tài khoản Google quản lý đăng nhập.</p>
                 </SettingsCard>
               ) : <>
-              <SettingsCard icon={Mail} title="Địa chỉ email">
+              <SettingsCard id="setting-security" icon={Mail} title="Địa chỉ email">
                 <p className="mb-4 truncate text-sm font-semibold text-ink/60">{user.email}</p>
                 <form onSubmit={(event) => void saveEmail(event)}>
                   <label className="text-xs font-bold text-ink/55">Email mới
@@ -315,7 +343,7 @@ export function SettingsPage({
               ) : social ? (
                 <>
                   <div className="grid gap-5 lg:grid-cols-2">
-                    <SettingsCard icon={Shield} title="Quyền riêng tư">
+                    <SettingsCard id="setting-visibility" icon={Shield} title="Quyền riêng tư">
                       <form key={`${social.me.id}-${social.me.invitePolicy}-${social.me.defaultVisibility}-${social.me.profileVisibility}`} onSubmit={(event) => void savePrivacy(event)}>
                         <label className="block text-xs font-bold text-ink/55">Ai được gửi lời mời?
                           <select name="invitePolicy" defaultValue={social.me.invitePolicy} className={fieldClass}>
@@ -346,7 +374,7 @@ export function SettingsPage({
                       </form>
                     </SettingsCard>
 
-                    <SettingsCard icon={UserX} title="Danh sách đã chặn">
+                    <SettingsCard id="setting-blocked" icon={UserX} title="Danh sách đã chặn">
                       {social.blocked.length === 0 ? (
                         <p className="text-sm text-ink/40">Chưa chặn ai.</p>
                       ) : (
@@ -370,7 +398,7 @@ export function SettingsPage({
 
           {section === 'appearance' && (
             <section className="space-y-5">
-              <SettingsCard icon={darkMode ? Moon : Sun} title="Giao diện">
+              <SettingsCard id="setting-appearance" icon={darkMode ? Moon : Sun} title="Giao diện">
                 <div className="divide-y divide-black/[0.06]">
                   <div className="flex items-center justify-between gap-4 py-2">
                     <p className="text-sm font-bold text-ink">Chế độ tối</p>
@@ -387,20 +415,20 @@ export function SettingsPage({
         </div>
       </div>
       <div className="mt-6 space-y-2">
-        <SupportPanel />
+        <div id="setting-support" tabIndex={-1} className="scroll-mt-24"><SupportPanel /></div>
         <DeleteAccountPanel key={user.id} onDelete={async () => {
           await authApi.deleteAccount(user.id)
           window.location.assign('/')
         }} />
       </div>
-      <LanguageFooter />
+      <div id="setting-language" tabIndex={-1} className="scroll-mt-24"><LanguageFooter /></div>
     </main>
   )
 }
 
-function SettingsCard({ icon: Icon, title, children, className = '' }: { icon: typeof Settings; title: string; children: ReactNode; className?: string }) {
+function SettingsCard({ icon: Icon, title, children, className = '', id }: { icon: typeof Settings; title: string; children: ReactNode; className?: string; id?: string }) {
   return (
-    <article className={`rounded-2xl border border-black/[0.08] bg-panel p-5 sm:p-6 ${className}`}>
+    <article id={id} tabIndex={id ? -1 : undefined} className={`scroll-mt-24 rounded-2xl border border-black/[0.08] bg-panel p-5 sm:p-6 ${className}`}>
       <div className="mb-4 flex items-center gap-2.5">
         <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-stone-100 text-ink"><Icon size={16} /></span>
         <h2 className="font-display text-sm font-bold text-ink">{title}</h2>

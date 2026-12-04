@@ -1,21 +1,25 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { router } from 'expo-router';
 import { type ReactNode, useState } from 'react';
 import { ActivityIndicator, Alert, View } from 'react-native';
 
 import { KeyboardScrollView } from '@/components/keyboard-scroll-view';
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
+import { AppIcon } from '@/components/icon';
 import { Notice } from '@/components/notice';
 import { SettingsLanguage } from '@/components/settings-language';
 import { DeleteAccountSettings, SupportSettings } from '@/components/account-actions';
 import { PressableScale } from '@/components/pressable-scale';
 import { ScreenError, ScreenLoading } from '@/components/screen-state';
 import { TextField } from '@/components/text-field';
+import { useWardrobeLanguage } from '@/hooks/use-wardrobe-language';
 import { useAuth } from '@/providers/auth-provider';
 import { apiRequest } from '@/services/api-client';
 import { supabase } from '@/services/supabase';
 import { colors, radius, spacing, useBrandColors } from '@/theme';
 import type { SocialSnapshot } from '@/types/api';
+import { findSettings, settingsCopy, type SettingId } from '../../../src/shared/account/settings-directory';
 
 type Feedback = { tone: 'error' | 'success'; text: string } | null;
 type InvitePolicy = SocialSnapshot['me']['invitePolicy'];
@@ -25,22 +29,57 @@ type ProfileVisibility = NonNullable<SocialSnapshot['me']['profileVisibility']>;
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function SettingsRoute() {
+  const { language } = useWardrobeLanguage();
+  const copy = settingsCopy[language];
+  const [search, setSearch] = useState('');
+  const [entry, setEntry] = useState<SettingId>();
+  const form = entry === 'profile' || entry === 'security' || entry === 'visibility' || entry === 'blocked' ? entry : undefined;
   const social = useQuery({
     queryKey: ['social'],
     queryFn: () => apiRequest<SocialSnapshot>('/api/social'),
+    enabled: Boolean(form),
   });
-  if (social.data === undefined) return <View style={{ flex: 1, backgroundColor: colors.background }}>
-    {social.error ? <ScreenError message={errorMessage(social.error, 'Không thể tải cài đặt.')} onRetry={() => void social.refetch()}/>
-      : <ScreenLoading variant="cards" label="Đang tải cài đặt…"/>}
-    <View style={{ paddingHorizontal: spacing.md, paddingBottom: spacing.md, gap: spacing.sm }}>
-      {!!social.error && <SupportSettings />}
-      <SettingsLanguage />
-    </View>
-  </View>;
-  return <SettingsContent snapshot={social.data}/>;
+  const groups = findSettings(language, search, ['appearance']);
+  function open(item: SettingId) {
+    if (item === 'policies') { router.push('/policies'); return; }
+    if (item === 'plans') { router.push('/plans'); return; }
+    setEntry(item);
+  }
+  return (
+    <KeyboardScrollView key={entry ?? 'directory'} contentInsetAdjustmentBehavior="automatic"
+      keyboardShouldPersistTaps="handled" style={{ backgroundColor: colors.background }}
+      contentContainerStyle={{ padding: spacing.md, paddingBottom: spacing.xxl, gap: spacing.md }}>
+      {entry
+        ? <AppButton title={copy.back} variant="secondary" onPress={() => setEntry(undefined)}/>
+        : <>
+          <TextField label={copy.search} value={search} onChangeText={setSearch} maxLength={80} returnKeyType="search"/>
+          {groups.map(group => <SettingsCard title={copy.groups[group.id]} key={group.id}>
+            {group.items.map(item => <PressableScale key={item} accessibilityRole="button"
+              onPress={() => open(item)}
+              style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+              <AppText variant="subhead" style={{ flex: 1 }}>{copy.items[item]}</AppText>
+              <AppIcon name="chevronRight" size={16} color={colors.secondaryLabel}/>
+            </PressableScale>)}
+          </SettingsCard>)}
+          {groups.length === 0 && <AppText accessibilityLiveRegion="polite" variant="subhead">{copy.noResults}</AppText>}
+        </>}
+      {form && (social.data
+        ? <SettingsContent key={form} snapshot={social.data} entry={form}/>
+        : <View style={{ minHeight: 200 }}>
+            {social.error
+              ? <ScreenError message={errorMessage(social.error, copy.title)} onRetry={() => void social.refetch()}/>
+              : <ScreenLoading variant="cards" label={copy.title + '…'}/>}
+          </View>)}
+      {entry === 'support' && <SupportSettings expandedByDefault/>}
+      {(!entry || entry === 'language') && <SettingsLanguage/>}
+    </KeyboardScrollView>
+  );
 }
 
-function SettingsContent({ snapshot }: { snapshot: SocialSnapshot }) {
+function SettingsContent({ snapshot, entry }: {
+  snapshot: SocialSnapshot;
+  entry: 'profile' | 'security' | 'visibility' | 'blocked';
+}) {
   const auth = useAuth();
   const [signingOut, setSigningOut] = useState(false);
   const brand = useBrandColors();
@@ -173,11 +212,8 @@ function SettingsContent({ snapshot }: { snapshot: SocialSnapshot }) {
   const passwordValid = currentPassword.length > 0 && newPassword.length >= 8 && newPassword.length <= 128 && newPassword === confirmPassword;
 
   return (
-    <KeyboardScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ padding: spacing.md, paddingBottom: spacing.xxl, gap: spacing.md, backgroundColor: colors.background }}>
-      <SettingsCard title="Hồ sơ">
+    <>
+      {entry === 'profile' && <SettingsCard title="Hồ sơ">
         <TextField label="Tên hiển thị" value={displayName} onChangeText={setDisplayName} maxLength={50} autoCapitalize="words"/>
         <AppButton title="Lưu tên" loading={updateName.isPending} disabled={!nameValid} onPress={() => {
           setAccountFeedback(null);
@@ -198,13 +234,13 @@ function SettingsContent({ snapshot }: { snapshot: SocialSnapshot }) {
           saveSocialProfile.mutate();
         }}/>
         <Message feedback={accountFeedback} onDismiss={() => setAccountFeedback(null)}/>
-      </SettingsCard>
+      </SettingsCard>}
 
-      {!hasPassword && <SettingsCard title="Đăng nhập bằng Google">
+      {entry === 'security' && !hasPassword && <SettingsCard title="Đăng nhập bằng Google">
         <AppText variant="subhead">{`Tài khoản ${auth.user?.email} đăng nhập bằng Google nên không có mật khẩu Fitsy. Email và mật khẩu được quản lý trong tài khoản Google của bạn.`}</AppText>
       </SettingsCard>}
 
-      {hasPassword && <SettingsCard title="Địa chỉ email">
+      {entry === 'security' && hasPassword && <SettingsCard title="Địa chỉ email">
         <AppText variant="subhead">{auth.user?.email}</AppText>
         <TextField label="Email mới" value={newEmail} onChangeText={setNewEmail} maxLength={254} keyboardType="email-address" autoCapitalize="none" autoCorrect={false}/>
         <TextField label="Mật khẩu hiện tại" value={emailPassword} onChangeText={setEmailPassword} maxLength={128} secureTextEntry autoCapitalize="none" autoComplete="current-password"/>
@@ -215,7 +251,7 @@ function SettingsContent({ snapshot }: { snapshot: SocialSnapshot }) {
         <Message feedback={emailFeedback} onDismiss={() => setEmailFeedback(null)}/>
       </SettingsCard>}
 
-      {hasPassword && <SettingsCard title="Mật khẩu">
+      {entry === 'security' && hasPassword && <SettingsCard title="Mật khẩu">
         <TextField label="Mật khẩu hiện tại" value={currentPassword} onChangeText={setCurrentPassword} maxLength={128} passwordVisible={showPasswords} onTogglePasswordVisible={() => setShowPasswords((value) => !value)} autoCapitalize="none" autoComplete="current-password"/>
         <TextField label="Mật khẩu mới" value={newPassword} onChangeText={setNewPassword} maxLength={128} passwordVisible={showPasswords} autoCapitalize="none" autoComplete="new-password" placeholder="Tối thiểu 8 ký tự"/>
         <TextField label="Nhập lại mật khẩu" value={confirmPassword} onChangeText={setConfirmPassword} maxLength={128} passwordVisible={showPasswords} autoCapitalize="none" autoComplete="new-password" error={confirmPassword.length > 0 && confirmPassword !== newPassword}/>
@@ -227,7 +263,7 @@ function SettingsContent({ snapshot }: { snapshot: SocialSnapshot }) {
         <Message feedback={passwordFeedback} onDismiss={() => setPasswordFeedback(null)}/>
       </SettingsCard>}
 
-      <SettingsCard title="Quyền riêng tư">
+      {entry === 'visibility' && <SettingsCard title="Quyền riêng tư">
         <AppText variant="caption" style={{ color: colors.label, fontWeight: '700' }}>Ai được gửi lời mời?</AppText>
         <ChoiceRow
           value={invitePolicy}
@@ -263,9 +299,9 @@ function SettingsContent({ snapshot }: { snapshot: SocialSnapshot }) {
           savePrivacy.mutate();
         }}/>
         <Message feedback={privacyFeedback} onDismiss={() => setPrivacyFeedback(null)}/>
-      </SettingsCard>
+      </SettingsCard>}
 
-      <SettingsCard title="Danh sách đã chặn">
+      {entry === 'blocked' && <SettingsCard title="Danh sách đã chặn">
         {snapshot.blocked.length === 0
           ? <AppText variant="subhead">Chưa chặn ai.</AppText>
           : snapshot.blocked.map((person) => (
@@ -298,9 +334,9 @@ function SettingsContent({ snapshot }: { snapshot: SocialSnapshot }) {
               </PressableScale>
             </View>
           ))}
-      </SettingsCard>
+      </SettingsCard>}
 
-      <SettingsCard title="Đăng xuất">
+      {entry === 'security' && <SettingsCard title="Đăng xuất">
         <AppText variant="subhead">Bạn có thể đăng nhập lại bất cứ lúc nào.</AppText>
         <AppButton
           title="Đăng xuất"
@@ -314,10 +350,9 @@ function SettingsContent({ snapshot }: { snapshot: SocialSnapshot }) {
             } },
           ])}
         />
-      </SettingsCard>
+      </SettingsCard>}
 
-      <SupportSettings />
-      {!!auth.session?.user.id && <DeleteAccountSettings key={auth.session.user.id} onDelete={async () => {
+      {entry === 'security' && !!auth.session?.user.id && <DeleteAccountSettings key={auth.session.user.id} onDelete={async () => {
         const expectedUserId = auth.session?.user.id;
         if (!expectedUserId) return;
         await apiRequest('/api/auth/account', {
@@ -326,8 +361,7 @@ function SettingsContent({ snapshot }: { snapshot: SocialSnapshot }) {
         });
         await supabase.auth.signOut({ scope: 'local' });
       }}/>}
-      <SettingsLanguage />
-    </KeyboardScrollView>
+    </>
   );
 }
 

@@ -8,6 +8,7 @@ import {
 import type { AuthUser } from '../../types/auth'
 import type { AppView } from '../../navigation'
 import { BrandLogo } from '../../shared/components/BrandMark'
+import { policyCopy, policyPath } from '../../shared/account/policy-catalog'
 import { FeatureDeck } from './FeatureDeck'
 import { RunwayShowcase } from './RunwayShowcase'
 import { GiantWordmark, MeshCta } from './LandingClosing'
@@ -469,6 +470,9 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
                   {label}
                 </button>
               ))}
+              <a href={policyPath} className="rounded py-1 underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-[#D4A86A]">
+                {policyCopy[language].title}
+              </a>
             </nav>
             <label className="flex flex-wrap items-center justify-center gap-2 text-sm font-medium">
               {copy.language}
