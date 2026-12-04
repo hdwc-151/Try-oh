@@ -19,9 +19,10 @@ type Row = {
   updated_at: Date | string
   paid_at: Date | string | null
   access_expires_at: Date | string | null
+  bank_transfer_details: PaymentOrder['bankTransfer']
 }
 
-const columns = 'id,user_id,customer_email,customer_name,plan_id,provider,provider_order_id,provider_transaction_id,amount_vnd,status,checkout_url,created_at,updated_at,paid_at,access_expires_at'
+const columns = 'id,user_id,customer_email,customer_name,plan_id,provider,provider_order_id,provider_transaction_id,amount_vnd,status,checkout_url,created_at,updated_at,paid_at,access_expires_at,bank_transfer_details'
 const fromRow = (row: Row): PaymentOrder => ({
   id: row.id,
   userId: row.user_id,
@@ -38,15 +39,19 @@ const fromRow = (row: Row): PaymentOrder => ({
   updatedAt: new Date(row.updated_at).toISOString(),
   paidAt: row.paid_at ? new Date(row.paid_at).toISOString() : null,
   accessExpiresAt: row.access_expires_at ? new Date(row.access_expires_at).toISOString() : null,
+  bankTransfer: row.bank_transfer_details ?? null,
 })
 
 export class PostgresBillingRepository implements BillingRepository {
   constructor(private readonly pool: PostgresPool) {}
 
   async create(order: CreatePaymentOrder): Promise<PaymentOrder> {
+    const reuse = order.provider === 'bank_transfer'
+      ? " ON CONFLICT(user_id,plan_id) WHERE provider = 'bank_transfer' AND status = 'pending' DO UPDATE SET updated_at = payment_orders.updated_at"
+      : ''
     const result = await this.pool.query<Row>(
-      'INSERT INTO payment_orders(id,user_id,customer_email,customer_name,plan_id,provider,provider_order_id,amount_vnd) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING ' + columns,
-      [order.id, order.userId, order.customerEmail, order.customerName, order.planId, order.provider, order.providerOrderId, order.amountVnd],
+      'INSERT INTO payment_orders(id,user_id,customer_email,customer_name,plan_id,provider,provider_order_id,amount_vnd,bank_transfer_details) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)' + reuse + ' RETURNING ' + columns,
+      [order.id, order.userId, order.customerEmail, order.customerName, order.planId, order.provider, order.providerOrderId, order.amountVnd, order.bankTransfer ?? null],
     )
     return fromRow(result.rows[0]!)
   }
@@ -71,6 +76,12 @@ export class PostgresBillingRepository implements BillingRepository {
 
   async listAll(): Promise<PaymentOrder[]> {
     const result = await this.pool.query<Row>('SELECT ' + columns + ' FROM payment_orders ORDER BY created_at DESC')
+    return result.rows.map(fromRow)
+  }
+
+  async listPendingBankTransfers(): Promise<PaymentOrder[]> {
+    const result = await this.pool.query<Row>('SELECT ' + columns
+      + " FROM payment_orders WHERE provider = 'bank_transfer' AND status = 'pending' AND user_id IS NOT NULL ORDER BY created_at LIMIT 50")
     return result.rows.map(fromRow)
   }
 

@@ -1,9 +1,10 @@
-import { ArrowLeft, Check, Crown, LoaderCircle, QrCode, WalletCards } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { AppView } from '../../navigation'
 import type { PlanSnapshot, SubscriptionPlan } from '../../types/plans'
-import type { PaymentProvider } from '../../types/billing'
+import type { BankTransferOrder, PaymentProvider } from '../../types/billing'
 import { billingApi } from '../../services/billing-api'
+import { paymentCopy } from '../../shared/account/payment-copy'
+import { useWebLanguage } from '../../shared/wardrobe/use-web-language'
 
 type PlansPageProps = {
   snapshot: PlanSnapshot | null
@@ -13,117 +14,165 @@ type PlansPageProps = {
   onReload: () => void
 }
 
-const money = new Intl.NumberFormat('vi-VN')
+function updateBankOrderUrl(id: string | null) {
+  const url = new URL(window.location.href)
+  if (id) url.searchParams.set('bankOrder', id)
+  else url.searchParams.delete('bankOrder')
+  window.history.replaceState(window.history.state, '', url)
+}
 
 export function PlansPage({ snapshot, loading, error, onNavigate, onReload }: PlansPageProps) {
-  const [checkoutKey, setCheckoutKey] = useState<string | null>(null)
-  const [paymentMessage, setPaymentMessage] = useState<string | null>(null)
-  const [paymentError, setPaymentError] = useState<string | null>(null)
+  const { language } = useWebLanguage()
+  const copy = paymentCopy[language]
+  const money = (amount: number) => new Intl.NumberFormat(language, { style: 'currency', currency: 'VND' }).format(amount)
+  const [selected, setSelected] = useState<SubscriptionPlan['id'] | null>(null)
+  const [available, setAvailable] = useState<PaymentProvider[] | null>(null)
+  const [bankOrder, setBankOrder] = useState<BankTransferOrder | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [checking, setChecking] = useState(false)
+  const [message, setMessage] = useState('')
+  const [notice, setNotice] = useState('')
+  const action = useRef(false)
+  const reload = useRef(onReload)
+  reload.current = onReload
+  const selectedPlan = snapshot?.plans.find(plan => plan.id === selected)
+
+  useEffect(() => {
+    let active = true
+    void billingApi.providers().then(data => {
+      if (active) setAvailable(data.providers.filter(provider => provider.available).map(provider => provider.id))
+    }).catch(() => { if (active) setAvailable([]) })
+    return () => { active = false }
+  }, [])
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
-    const orderId = params.get('order')
-    const payment = params.get('payment')
-    if (payment === 'cancelled') {
-      setPaymentMessage('Bạn đã hủy thanh toán. Gói hiện tại không thay đổi.')
-      return
-    }
-    if (payment !== 'pending' || !orderId) return
+    const bankOrderId = params.get('bankOrder')
+    const legacyOrder = params.get('order')
     let active = true
+    let timer: number | undefined
     let attempts = 0
-    setPaymentMessage('Đang xác nhận thanh toán…')
-    const check = async () => {
-      try {
-        const order = await billingApi.getOrder(orderId)
-        if (!active) return
-        if (order.status === 'paid') {
-          setPaymentMessage('Thanh toán thành công. Gói của bạn đã được kích hoạt.')
-          window.history.replaceState(null, '', window.location.pathname)
-          onReload()
-          return
-        }
-        if (order.status === 'failed' || order.status === 'cancelled') {
-          setPaymentMessage(null)
-          setPaymentError('Thanh toán chưa thành công. Bạn có thể thử lại bằng VietQR hoặc MoMo.')
-          return
-        }
-        attempts += 1
-        if (attempts < 15) window.setTimeout(check, 2000)
-        else setPaymentMessage('Giao dịch đang được xử lý. Vui lòng tải lại trang sau ít phút.')
-      } catch (cause) {
-        if (active) setPaymentError(cause instanceof Error ? cause.message : 'Không thể kiểm tra giao dịch.')
+    if (bankOrderId) void billingApi.getOrder(bankOrderId).then(data => {
+      if (!active || data.provider !== 'bank_transfer' || !data.providerOrderId) return
+      setSelected(data.planId)
+      setBankOrder({ ...data, reference: data.providerOrderId, bankTransfer: data.bankTransfer ?? null, createdAt: '' })
+      if (data.status === 'paid') reload.current()
+    }).catch(() => { if (active) setNotice(copy.checkError) })
+    else if (params.get('payment') === 'cancelled') setMessage(copy.ended)
+    else if (legacyOrder && params.get('payment') === 'pending') {
+      const check = async () => {
+        try {
+          const order = await billingApi.getOrder(legacyOrder)
+          if (!active) return
+          if (order.status === 'paid') {
+            setMessage(copy.paid)
+            reload.current()
+          } else if (order.status !== 'pending') setMessage(copy.ended)
+          else if (++attempts < 15) timer = window.setTimeout(check, 2000)
+        } catch { if (active) setNotice(copy.checkError) }
       }
+      setMessage(copy.awaiting)
+      void check()
     }
-    void check()
-    return () => { active = false }
-  }, [onReload])
+    return () => { active = false; if (timer !== undefined) window.clearTimeout(timer) }
+  }, [copy.awaiting, copy.checkError, copy.ended, copy.paid])
 
-  const checkout = async (planId: SubscriptionPlan['id'], provider: PaymentProvider) => {
-    setPaymentError(null)
-    setPaymentMessage(null)
-    const key = planId + ':' + provider
-    setCheckoutKey(key)
+  async function checkout(plan: SubscriptionPlan, provider: PaymentProvider) {
+    if (action.current || plan.id === 'free') return
+    action.current = true
+    setBusy(true)
+    setNotice('')
     try {
-      const session = await billingApi.createCheckout(planId, provider)
-      window.location.assign(session.checkoutUrl)
+      if (provider === 'bank_transfer') {
+        const order = await billingApi.createBankTransfer(plan.id)
+        setBankOrder(order)
+        updateBankOrderUrl(order.id)
+      } else {
+        const result = await billingApi.createCheckout(plan.id, provider)
+        window.location.assign(result.checkoutUrl)
+      }
     } catch (cause) {
-      setPaymentError(cause instanceof Error ? cause.message : 'Không thể bắt đầu thanh toán.')
-      setCheckoutKey(null)
-    }
+      setNotice(language === 'vi' && cause instanceof Error ? cause.message : copy.createError)
+    } finally { action.current = false; setBusy(false) }
   }
 
-  return (
-    <main className="mx-auto w-full max-w-[1500px] px-3 py-4 sm:px-6 sm:py-7 lg:px-8 lg:py-9">
-      <section className="overflow-hidden rounded-[32px] bg-[radial-gradient(circle_at_top_right,rgba(250,204,21,0.22),transparent_34%),linear-gradient(135deg,#111714,#273a2e)] px-5 py-7 text-white shadow-xl sm:px-9 sm:py-10">
-        <button type="button" onClick={() => onNavigate('settings')} className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-2 text-xs font-bold text-white/75 transition hover:bg-white/15"><ArrowLeft size={14}/>Cài đặt</button>
-        <div className="mt-8 max-w-2xl">
-          <span className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-amber-200"><Crown size={14}/>Fitsy membership</span>
-          <h1 className="mt-3 font-display text-3xl font-bold tracking-tight sm:text-5xl">Chọn không gian phù hợp với gu của bạn</h1>
-          <p className="mt-4 max-w-xl text-sm leading-6 text-white/60">Mở rộng lượt tạo ảnh, tủ đồ và số outfit có thể lưu. Bạn vẫn có thể dùng gói Free mà không cần nhập thông tin thanh toán.</p>
-        </div>
-      </section>
+  async function refreshTransfer() {
+    if (!bankOrder || checking) return
+    setChecking(true)
+    setNotice('')
+    try {
+      const result = await billingApi.getOrder(bankOrder.id)
+      setBankOrder(current => current?.id === result.id ? { ...current, status: result.status } : current)
+      if (result.status === 'paid') reload.current()
+    } catch { setNotice(copy.checkError) }
+    finally { setChecking(false) }
+  }
 
-      {loading && !snapshot ? <div className="grid min-h-72 place-items-center text-ink/35"><LoaderCircle className="animate-spin"/></div> : error && !snapshot ? (
-        <div className="mt-6 rounded-3xl border border-red-200 bg-red-50 p-6 text-center text-sm text-red-700"><p>{error}</p><button onClick={onReload} className="mt-4 rounded-full bg-red-600 px-4 py-2 text-xs font-bold text-white">Thử lại</button></div>
-      ) : snapshot && (
-        <>
-          {(paymentMessage || paymentError) && <div role="status" className={'mt-6 rounded-2xl border px-4 py-3 text-sm ' + (paymentError ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-800')}>{paymentError ?? paymentMessage}</div>}
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-black/[0.06] bg-panel px-4 py-3 shadow-sm">
-            <p className="text-sm text-ink/55">Gói hiện tại: <strong className="text-ink">{snapshot.current.planName}</strong>{snapshot.current.unlimited && ' · Không giới hạn'}</p>
-            <span className="rounded-full bg-sage-100 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-sage-800">Giá đề xuất</span>
-          </div>
-          <section className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-4" aria-label="Các gói đăng ký">
-            {snapshot.plans.map((plan) => <PlanCard key={plan.id} plan={plan} current={snapshot.current.planId === plan.id && !snapshot.current.unlimited} checkoutKey={checkoutKey} onCheckout={checkout}/>) }
-          </section>
-        </>
-      )}
-    </main>
-  )
-}
-
-function PlanCard({ plan, current, checkoutKey, onCheckout }: { plan: SubscriptionPlan; current: boolean; checkoutKey: string | null; onCheckout: (planId: SubscriptionPlan['id'], provider: PaymentProvider) => void }) {
-  return <article className={`relative flex min-h-[420px] flex-col rounded-[28px] border p-5 transition sm:p-6 ${plan.recommended ? 'border-sage-600 bg-[#17211d] text-white shadow-xl' : 'border-black/[0.07] bg-panel text-ink shadow-sm'}`}>
-    {plan.recommended && <span className="absolute right-4 top-4 rounded-full bg-amber-300 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-[#17211d]">Đề xuất</span>}
-    <p className={`text-[10px] font-bold uppercase tracking-[0.18em] ${plan.recommended ? 'text-emerald-200' : 'text-sage-700'}`}>Fitsy {plan.name}</p>
-    <p className="mt-5 font-display text-3xl font-bold">{plan.monthlyPriceVnd === 0 ? 'Miễn phí' : `${money.format(plan.monthlyPriceVnd)}đ`}</p>
-    {plan.monthlyPriceVnd > 0 && <p className={`mt-1 text-xs ${plan.recommended ? 'text-white/45' : 'text-ink/40'}`}>mỗi tháng · giá đề xuất</p>}
-    <p className={`mt-4 min-h-12 text-sm leading-6 ${plan.recommended ? 'text-white/60' : 'text-ink/50'}`}>{plan.description}</p>
-    <ul className={`mt-6 space-y-3 border-t pt-5 text-sm ${plan.recommended ? 'border-white/10' : 'border-black/[0.07]'}`}>
-      {plan.highlights.map(item => <li key={item} className="flex gap-2.5"><span className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-full ${plan.recommended ? 'bg-emerald-300 text-[#17211d]' : 'bg-sage-100 text-sage-800'}`}><Check size={12} strokeWidth={3}/></span><span>{item}</span></li>)}
-      <li className="flex gap-2.5"><span className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-full ${plan.recommended ? 'bg-emerald-300 text-[#17211d]' : 'bg-sage-100 text-sage-800'}`}><Check size={12} strokeWidth={3}/></span><span>Chọn tối đa {plan.entitlements.selectedGarments} món mỗi lần tạo</span></li>
-    </ul>
-    {plan.id === 'free' ? (
-      <button type="button" disabled className={'mt-auto w-full rounded-2xl px-4 py-3 text-xs font-bold ' + (current ? 'bg-sage-100 text-sage-800' : 'bg-black/[0.06] text-ink/35')}>{current ? 'Gói hiện tại' : 'Luôn có sẵn'}</button>
-    ) : (
-      <div className="mt-auto space-y-2 pt-5">
-        {current && <p className={'text-center text-[10px] font-bold uppercase tracking-wider ' + (plan.recommended ? 'text-emerald-200' : 'text-sage-700')}>Gói hiện tại · có thể gia hạn</p>}
-        <button type="button" disabled={checkoutKey !== null} onClick={() => onCheckout(plan.id, 'payos')} className={'flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-3 text-xs font-bold transition disabled:opacity-50 ' + (plan.recommended ? 'bg-white text-[#17211d] hover:bg-emerald-50' : 'bg-[#17211d] text-white hover:bg-[#24342c]')}>
-          {checkoutKey === plan.id + ':payos' ? <LoaderCircle size={15} className="animate-spin"/> : <QrCode size={15}/>} VietQR
-        </button>
-        <button type="button" disabled={checkoutKey !== null} onClick={() => onCheckout(plan.id, 'momo')} className={'flex w-full items-center justify-center gap-2 rounded-2xl border px-4 py-3 text-xs font-bold transition disabled:opacity-50 ' + (plan.recommended ? 'border-white/20 bg-[#a50064] text-white hover:bg-[#b3006d]' : 'border-[#a50064]/20 bg-[#a50064] text-white hover:bg-[#b3006d]')}>
-          {checkoutKey === plan.id + ':momo' ? <LoaderCircle size={15} className="animate-spin"/> : <WalletCards size={15}/>} MoMo
-        </button>
+  const methodNames: Record<PaymentProvider, string> = { bank_transfer: copy.direct, payos: 'VietQR', momo: 'MoMo' }
+  const bank = bankOrder?.bankTransfer
+  return <main lang={language} className="mx-auto w-full max-w-6xl space-y-5 px-4 py-6 sm:px-7">
+    <button type="button" onClick={() => onNavigate('settings')} className="min-h-11 text-sm font-semibold text-ink underline">{copy.back}</button>
+    <h1 className="font-display text-3xl font-bold text-ink">{copy.title}</h1>
+    {loading && !snapshot && <p role="status" className="animate-pulse text-ink/75">{copy.title}…</p>}
+    {error && !snapshot && <p role="alert">{error}</p>}
+    {snapshot && <>
+      <p className="text-sm text-ink/75">{copy.current} · <strong>{snapshot.current.planName}</strong></p>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {[...snapshot.plans].sort((a, b) => a.monthlyPriceVnd - b.monthlyPriceVnd).map(plan => (
+          <article key={plan.id} className={`flex min-w-0 flex-col gap-3 rounded-2xl border bg-panel p-4 text-ink ${selected === plan.id ? 'border-sage-700 ring-1 ring-sage-700' : 'border-ink/15'}`}>
+            <h2 className="text-lg font-bold">{plan.name}</h2>
+            <p className="text-xl font-semibold tabular-nums">{plan.monthlyPriceVnd ? money(plan.monthlyPriceVnd) : copy.free}</p>
+            {plan.monthlyPriceVnd > 0 && <p className="text-xs text-ink/75">{copy.duration}</p>}
+            <ul className="space-y-1 text-xs text-ink/80">
+              <li>{copy.pictures} · {plan.entitlements.imageCredits}</li>
+              <li>{copy.wardrobe} · {plan.entitlements.wardrobeItems}</li>
+              <li>{copy.outfits} · {plan.entitlements.savedOutfits}</li>
+            </ul>
+            <button type="button" aria-pressed={selected === plan.id} aria-label={copy.select + ' ' + plan.name}
+              disabled={busy} onClick={() => { setSelected(plan.id); setNotice('') }}
+              className="mt-auto min-h-11 rounded-xl border border-ink/20 px-3 text-sm font-semibold disabled:opacity-50">
+              {copy.select}
+            </button>
+          </article>
+        ))}
       </div>
-    )}
-  </article>
+      {selectedPlan?.id === 'free' && <p className="text-sm text-ink/80">{copy.freeHint}</p>}
+      {selectedPlan && selectedPlan.id !== 'free' && <section className="space-y-3 rounded-2xl border border-ink/15 bg-panel p-4 text-ink">
+        <h2 className="font-semibold">{copy.methods} · {selectedPlan.name}</h2>
+        <div className="flex flex-wrap gap-2">
+          {available?.map(provider => <button key={provider} type="button" disabled={busy}
+            onClick={() => void checkout(selectedPlan, provider)}
+            className="min-h-11 rounded-xl border border-ink/20 px-4 text-sm font-semibold disabled:opacity-50">{methodNames[provider]}</button>)}
+        </div>
+        {available?.length === 0 && <p className="text-sm">{copy.noMethods}</p>}
+      </section>}
+    </>}
+    {bankOrder && <section aria-label={copy.direct} className="space-y-4 rounded-2xl border border-ink/15 bg-panel p-4 text-ink">
+      <h2 className="font-bold">{copy.direct} · {bankOrder.planId.toUpperCase()}</h2>
+      <p role="status" className="text-sm font-semibold">{bankOrder.status === 'paid' ? copy.paid : bankOrder.status === 'pending' ? copy.awaiting : copy.ended}</p>
+      {bank && bankOrder.status === 'pending' && <>
+        <p className="text-sm text-ink/80">{copy.instructions}</p>
+        <dl className="space-y-1 text-sm">
+          {([
+            [copy.bank, bank.bankName, false], [copy.holder, bank.accountName, false], [copy.number, bank.accountNumber, true],
+            [copy.amount, money(bankOrder.amountVnd), true, String(bankOrder.amountVnd)], [copy.reference, bankOrder.reference, true],
+          ] as const).map(([label, value, canCopy, raw]) => <div key={label} className="flex flex-wrap items-center gap-x-2 border-b border-ink/10 py-1">
+            <dt className="font-semibold">{label}</dt><dd className="break-all select-all tabular-nums">{value}</dd>
+            {canCopy && <button className="ml-auto min-h-11 px-2 text-xs font-semibold underline" type="button"
+              aria-label={copy.copy + ' ' + label} onClick={async () => {
+                try { await navigator.clipboard.writeText(raw ?? value); setNotice(copy.copied) }
+                catch { setNotice(copy.copyFailed) }
+              }}>{copy.copy}</button>}
+          </div>)}
+        </dl>
+      </>}
+      <div className="flex flex-wrap gap-3 text-sm font-semibold">
+        {bankOrder.status === 'pending' && <button type="button" className="min-h-11 rounded-xl bg-sage-800 px-4 text-white" disabled={checking}
+          onClick={() => void refreshTransfer()}>{copy.refresh}{checking ? '…' : ''}</button>}
+        <button type="button" className="min-h-11 underline" onClick={() => { setBankOrder(null); updateBankOrderUrl(null) }}>{copy.dismiss}</button>
+      </div>
+    </section>}
+    {(notice || message) && <p role="status" className="text-sm text-ink">{notice || message}</p>}
+    <button type="button" onClick={() => onNavigate('settings')} className="min-h-11 text-sm font-semibold text-ink underline">{copy.support}</button>
+  </main>
 }

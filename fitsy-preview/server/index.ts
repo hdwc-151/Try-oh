@@ -46,7 +46,7 @@ import { SqliteCreditRepository } from './credits/sqlite-credit-repository.js'
 import { PlanService } from './plans/plan-service.js'
 import { PostgresPlanRepository } from './plans/postgres-plan-repository.js'
 import { SqlitePlanRepository } from './plans/sqlite-plan-repository.js'
-import { BillingService } from './billing/billing-service.js'
+import { BillingService, readBankTransferDetails } from './billing/billing-service.js'
 import { PostgresBillingRepository } from './billing/postgres-billing-repository.js'
 import { SqliteBillingRepository } from './billing/sqlite-billing-repository.js'
 import { LivePreviewService } from './live-preview/service.js'
@@ -261,6 +261,7 @@ const billingService = new BillingService(
   paymentGateways,
   appBaseUrl,
   paymentLedger,
+  readBankTransferDetails(process.env),
 )
 const livePreviewService = new LivePreviewService(
   persistenceBackend === 'postgres'

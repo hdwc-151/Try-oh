@@ -100,7 +100,7 @@ export class ExcelPaymentLedger {
         customerEmail: safeText(order.customerEmail),
         plan: SUBSCRIPTION_PLANS[order.planId].name,
         duration: '30 ngày',
-        provider: order.provider === 'payos' ? 'VietQR / payOS' : 'MoMo',
+        provider: { payos: 'VietQR / payOS', momo: 'MoMo', bank_transfer: 'Chuyển khoản trực tiếp' }[order.provider],
         providerOrderId: safeText(order.providerOrderId),
         amountVnd: order.amountVnd,
         status: statusLabels[order.status],

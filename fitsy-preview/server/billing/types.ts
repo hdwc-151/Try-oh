@@ -1,7 +1,10 @@
 import type { SubscriptionPlanId } from '../plans/types.js'
 
-export type PaymentProvider = 'payos' | 'momo'
+export type GatewayProvider = 'payos' | 'momo'
+export type PaymentProvider = GatewayProvider | 'bank_transfer'
 export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'cancelled'
+
+export type BankTransferDetails = { bankName: string; accountNumber: string; accountName: string }
 
 export type PaymentOrder = {
   id: string
@@ -19,6 +22,7 @@ export type PaymentOrder = {
   updatedAt: string
   paidAt: string | null
   accessExpiresAt: string | null
+  bankTransfer?: BankTransferDetails | null
 }
 
 export type CreatePaymentOrder = Omit<PaymentOrder,
@@ -28,7 +32,7 @@ export type CreatePaymentOrder = Omit<PaymentOrder,
 export type GatewayCheckout = { checkoutUrl: string }
 
 export interface PaymentGateway {
-  readonly provider: PaymentProvider
+  readonly provider: GatewayProvider
   createCheckout(order: PaymentOrder, returnUrl: string, cancelUrl: string): Promise<GatewayCheckout>
   verifyWebhook(payload: Record<string, unknown>): boolean
 }
