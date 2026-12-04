@@ -1,15 +1,14 @@
-import { useEffect, useState } from 'react'
-import { readWebWardrobeLanguage, webWardrobeLanguageKey } from '../../shared/wardrobe/ui-language'
+import { useEffect } from 'react'
+import { useWebLanguage } from '../../shared/wardrobe/use-web-language'
 import { landingCopy } from './landing-copy'
 
 export function useLandingLanguage() {
-  const [language, setLanguage] = useState(readWebWardrobeLanguage)
+  const { language, setLanguage } = useWebLanguage()
 
   useEffect(() => {
     const root = document.documentElement
     const previous = root.lang
     root.lang = language
-    try { window.localStorage.setItem(webWardrobeLanguageKey, language) } catch {}
     return () => { root.lang = previous }
   }, [language])
 

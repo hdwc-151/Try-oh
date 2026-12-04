@@ -20,6 +20,13 @@ html.dark {
   color-scheme: dark;
 }
 
+:where([lang="zh-Hant"]) {
+  font-family: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif;
+  letter-spacing: normal;
+}
+
+[lang="zh-Hant"] :is(.font-display, .font-sans) { font-family: inherit; }
+
 * { box-sizing: border-box; }
 html { min-width: 320px; overflow-x: clip; background: rgb(var(--color-canvas)); }
 body {

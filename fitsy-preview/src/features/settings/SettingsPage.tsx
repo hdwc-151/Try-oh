@@ -27,6 +27,7 @@ import type { AuthUser } from '../../types/auth'
 import { Avatar } from '../../shared/components/Avatar'
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog'
 import { DestructionCountdownBar } from './DestructionCountdownBar'
+import { LanguageFooter } from './LanguageFooter'
 
 type SettingsPageProps = {
   user: AuthUser
@@ -422,6 +423,7 @@ export function SettingsPage({
           )}
         </div>
       </div>
+      <LanguageFooter />
       <ConfirmDialog
         open={deleteDialogOpen}
         title="Xóa vĩnh viễn tài khoản?"

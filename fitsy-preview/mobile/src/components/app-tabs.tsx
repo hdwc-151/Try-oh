@@ -6,10 +6,12 @@ import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSeque
 
 import { AppIcon, type AppIconName } from '@/components/icon';
 import { PressableScale } from '@/components/pressable-scale';
+import { useWardrobeLanguage } from '@/hooks/use-wardrobe-language';
 import { useAuth } from '@/providers/auth-provider';
 import { ChromeProvider, useChrome } from '@/providers/chrome-provider';
 import { haptic } from '@/services/haptics';
 import { colors, radius, spacing, useBrandColors } from '@/theme';
+import { languageUi } from '../../../src/shared/wardrobe/ui-language';
 
 /**
  * Thanh tab dưới: Tủ đồ · Khám phá · Thử đồ AI (giữa, nổi bật) · Outfit · Cá nhân.
@@ -31,6 +33,8 @@ export const unstable_settings = { anchor: 'home' };
 
 export default function AppTabs() {
   const { session } = useAuth();
+  const { language } = useWardrobeLanguage();
+  const copy = languageUi[language];
   if (!session) return <Redirect href="/auth"/>;
   return (
     <ChromeProvider>
@@ -38,17 +42,19 @@ export default function AppTabs() {
         backBehavior="initialRoute"
         screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.background } }}
         tabBar={(props) => <FitsyTabBar {...props}/>}>
-        <Tabs.Screen name="wardrobe" options={{ title: 'Tủ đồ' }}/>
+        <Tabs.Screen name="wardrobe" options={{ title: copy.wardrobe }}/>
         <Tabs.Screen name="friends" options={{ title: 'Khám phá' }}/>
         <Tabs.Screen name="home" options={{ title: 'Thử đồ AI' }}/>
-        <Tabs.Screen name="favorites" options={{ title: 'Outfit' }}/>
-        <Tabs.Screen name="profile" options={{ title: 'Cá nhân' }}/>
+        <Tabs.Screen name="favorites" options={{ title: copy.outfits }}/>
+        <Tabs.Screen name="profile" options={{ title: copy.profile }}/>
       </Tabs>
     </ChromeProvider>
   );
 }
 
 function FitsyTabBar({ state, emitter, navigateToTab, insets }: BottomTabBarProps) {
+  const { language } = useWardrobeLanguage();
+  const copy = languageUi[language];
   const brand = useBrandColors();
   const chrome = useChrome();
   const total = BAR_HEIGHT + insets.bottom;
@@ -78,6 +84,8 @@ function FitsyTabBar({ state, emitter, navigateToTab, insets }: BottomTabBarProp
         {state.routes.map((route, index) => {
           const config = TAB_ICONS[route.name];
           if (!config) return null;
+          const label = route.name === 'wardrobe' ? copy.wardrobe : route.name === 'favorites' ? copy.outfits
+            : route.name === 'profile' ? copy.profile : config.label;
           const focused = index === state.index;
           const onPress = () => {
             const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
@@ -94,7 +102,7 @@ function FitsyTabBar({ state, emitter, navigateToTab, insets }: BottomTabBarProp
                 key={route.key}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: focused }}
-                accessibilityLabel={config.label}
+                accessibilityLabel={label}
                 scaleTo={0.92}
                 onPress={onPress}
                 onLongPress={onLongPress}
@@ -121,7 +129,7 @@ function FitsyTabBar({ state, emitter, navigateToTab, insets }: BottomTabBarProp
               key={route.key}
               accessibilityRole="tab"
               accessibilityState={{ selected: focused }}
-              accessibilityLabel={config.label}
+              accessibilityLabel={label}
               scaleTo={0.9}
               onPress={onPress}
               onLongPress={onLongPress}

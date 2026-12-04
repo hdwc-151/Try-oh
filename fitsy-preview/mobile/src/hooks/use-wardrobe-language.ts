@@ -3,8 +3,7 @@ import { authStorage } from '@/services/auth-storage';
 import { isWardrobeLanguage, type WardrobeLanguage } from '../../../src/shared/wardrobe/ui-language';
 
 const key = 'fitsy.wardrobe-language';
-const systemLocale = new Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase();
-let language: WardrobeLanguage = systemLocale.startsWith('zh') ? 'zh-Hant' : systemLocale.startsWith('en') ? 'en' : 'vi';
+let language: WardrobeLanguage = 'vi';
 let initialized = false;
 let pendingWrite = Promise.resolve();
 const listeners = new Set<() => void>();

@@ -13,6 +13,8 @@ import { ApiError } from '@/services/api-client';
 import { initObservability, withObservability } from '@/services/observability';
 import { colors } from '@/theme';
 import { ModalCloseButton } from '@/components/modal-close-button';
+import { useWardrobeLanguage } from '@/hooks/use-wardrobe-language';
+import { languageUi } from '../../../src/shared/wardrobe/ui-language';
 
 // Bật theo dõi lỗi sớm nhất có thể; không có EXPO_PUBLIC_SENTRY_DSN thì không làm gì.
 initObservability();
@@ -35,6 +37,8 @@ const queryClient = new QueryClient({
 
 function RootNavigator() {
   const { ready, session } = useAuth();
+  const { language } = useWardrobeLanguage();
+  const labels = languageUi[language];
   const userId = session?.user.id ?? null;
   // Đổi tài khoản hoặc đăng xuất: bỏ toàn bộ dữ liệu đã tải của người trước,
   // tránh người sau thoáng thấy tủ đồ/ảnh của người trước trong cache.
@@ -82,12 +86,12 @@ function RootNavigator() {
         {/* Hết phiên ở bất kỳ màn nào cần đăng nhập thì quay về màn đăng nhập. */}
         <Stack.Protected guard={Boolean(session)}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false, animation: 'fade' }} />
-          <Stack.Screen name="plans" options={{ title: 'Gói đăng ký', headerBackTitle: 'Hồ sơ' }} />
-          <Stack.Screen name="settings" options={{ title: 'Cài đặt', headerBackTitle: 'Hồ sơ' }} />
+          <Stack.Screen name="plans" options={{ title: labels.plans, headerBackTitle: labels.profile }} />
+          <Stack.Screen name="settings" options={{ title: labels.settings, headerBackTitle: labels.profile }} />
           <Stack.Screen name="live-preview" options={{ title: 'Thử trực tiếp', headerBackTitle: 'Phòng thử' }} />
           <Stack.Screen name="compare" options={{ title: 'Trước / Sau', presentation: 'fullScreenModal', animation: 'fade', headerLeft: () => <ModalCloseButton/> }} />
           <Stack.Screen name="share-card" options={{ title: 'Chia sẻ outfit', headerBackTitle: 'Quay lại' }} />
-          <Stack.Screen name="starter-closet" options={{ title: 'Tủ đồ mẫu', headerBackTitle: 'Tủ đồ' }} />
+          <Stack.Screen name="starter-closet" options={{ title: labels.quick, headerBackTitle: labels.wardrobe }} />
           <Stack.Screen name="wardrobe-insights" options={{ title: 'Thống kê tủ đồ', headerBackTitle: 'Tủ đồ' }} />
           <Stack.Screen name="polls" options={{ title: 'Bình chọn', headerBackTitle: 'Quay lại' }} />
           <Stack.Screen name="poll-create" options={{ title: 'Tạo bình chọn', presentation: 'modal', headerLeft: () => <ModalCloseButton label="Huỷ"/> }} />

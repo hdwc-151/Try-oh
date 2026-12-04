@@ -6,6 +6,7 @@ import { KeyboardScrollView } from '@/components/keyboard-scroll-view';
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { Notice } from '@/components/notice';
+import { SettingsLanguage } from '@/components/settings-language';
 import { PressableScale } from '@/components/pressable-scale';
 import { ScreenError, ScreenLoading } from '@/components/screen-state';
 import { TextField } from '@/components/text-field';
@@ -27,8 +28,11 @@ export default function SettingsRoute() {
     queryKey: ['social'],
     queryFn: () => apiRequest<SocialSnapshot>('/api/social'),
   });
-  if (social.error) return <ScreenError message={errorMessage(social.error, 'Không thể tải cài đặt.')} onRetry={() => void social.refetch()}/>;
-  if (social.data === undefined) return <ScreenLoading variant="cards" label="Đang tải cài đặt…"/>;
+  if (social.data === undefined) return <View style={{ flex: 1, backgroundColor: colors.background }}>
+    {social.error ? <ScreenError message={errorMessage(social.error, 'Không thể tải cài đặt.')} onRetry={() => void social.refetch()}/>
+      : <ScreenLoading variant="cards" label="Đang tải cài đặt…"/>}
+    <View style={{ paddingHorizontal: spacing.md, paddingBottom: spacing.md }}><SettingsLanguage /></View>
+  </View>;
   return <SettingsContent snapshot={social.data}/>;
 }
 
@@ -336,6 +340,7 @@ function SettingsContent({ snapshot }: { snapshot: SocialSnapshot }) {
           )}
         />
       </SettingsCard>
+      <SettingsLanguage />
     </KeyboardScrollView>
   );
 }
