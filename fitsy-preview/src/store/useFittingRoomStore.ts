@@ -74,7 +74,7 @@ export const useFittingRoomStore = create<FittingRoomState>((set) => ({
   setActiveCategory: (activeCategory) => set({ activeCategory }),
   setGarments: (garments) => set({ garments }),
   addGarment: (garment) =>
-    set((state) => ({ garments: [garment, ...state.garments] })),
+    set((state) => state.garments.some(item => item.id === garment.id) ? state : { garments: [garment, ...state.garments] }),
   updateGarment: (updated) =>
     set((state) => {
       const old = state.garments.find((g) => g.id === updated.id)

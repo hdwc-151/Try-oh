@@ -332,7 +332,7 @@ export function createApp(
     app.post('/api/garments/ai-extract', requireAuth, aiDailyBudget)
     app.post('/api/generations/angles/:angle', requireAuth, aiDailyBudget)
   }
-  app.use('/api/garments', requireAuth, createGarmentRouter(repository, images, extractor, social, plans, sharedRateLimits, credits, cleanup))
+  app.use('/api/garments', requireAuth, createGarmentRouter(repository, images, extractor, social, plans, sharedRateLimits, credits, cleanup, generationRequests))
   app.use('/api', requireAuth, createUserDataRouter(userDataRepository, images, cleanup))
   app.use('/api/generations', requireAuth, createGenerationRouter(imageProvider, repository, userDataRepository, images, credits, sharedRateLimits, plans, cleanup))
   app.use('/api/mock-images', requireAuth, createMockImageRouter())

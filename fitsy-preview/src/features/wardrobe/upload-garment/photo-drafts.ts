@@ -1,6 +1,6 @@
 import { wardrobePhotoDraftLifetime } from '../../../shared/wardrobe/photo-intake'
 
-export type PhotoDraft = { front: File | null; back: File | null; pending: File[] }
+export type PhotoDraft = { front: File | null; back: File | null; pending: File[]; importKeys?: string[] }
 type StoredDraft = PhotoDraft & { expiresAt: number }
 
 const storeName = 'photos'

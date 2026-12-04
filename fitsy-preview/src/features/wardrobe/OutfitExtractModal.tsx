@@ -31,6 +31,7 @@ export function OutfitExtractModal({ onClose, remainingSlots, userId }: {
   const [full, setFull] = useState(false)
   const [storageFailed, setStorageFailed] = useState(false)
   const busy = useRef(false)
+  const importKeys = useRef(new WeakMap<File, string>())
   const lastWrite = useRef(Promise.resolve())
   const counter = useRef(0)
   const dialog = useRef<HTMLElement>(null)
@@ -47,7 +48,12 @@ export function OutfitExtractModal({ onClose, remainingSlots, userId }: {
     let active = true
     void readPhotoDraft(draftKey).then(draft => {
       if (!active || !draft) return
-      setFiles([...(draft.front ? [draft.front] : []), ...draft.pending])
+      const drafts = [...(draft.front ? [draft.front] : []), ...draft.pending]
+      drafts.forEach((file, index) => {
+        const key = draft.importKeys?.[index]
+        if (key && /^[a-zA-Z0-9_-]{8,122}$/.test(key)) importKeys.current.set(file, key)
+      })
+      setFiles(drafts)
     }).catch(() => { if (active) setStorageFailed(true) })
       .finally(() => { if (active) setReady(true) })
     return () => { active = false }
@@ -57,9 +63,18 @@ export function OutfitExtractModal({ onClose, remainingSlots, userId }: {
     setFiles(next)
     if (draftKey) {
       const [front, ...pending] = next
-      lastWrite.current = lastWrite.current.then(() => writePhotoDraft(draftKey, { front: front ?? null, back: null, pending }))
+      const draft = { front: front ?? null, back: null, pending, importKeys: next.map(importKey) }
+      lastWrite.current = lastWrite.current.then(() => writePhotoDraft(draftKey, draft))
         .catch(() => setStorageFailed(true))
     }
+  }
+
+  function importKey(file: File) {
+    const existing = importKeys.current.get(file)
+    if (existing) return existing
+    const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
+    importKeys.current.set(file, key)
+    return key
   }
 
   function addFiles(picked: File[]) {
@@ -78,12 +93,16 @@ export function OutfitExtractModal({ onClose, remainingSlots, userId }: {
     let available = remainingSlots
     let pending = [...files]
     try {
+      updateFiles(pending)
+      await lastWrite.current
       for (const [index, file] of files.entries()) {
         if (available <= 0) { setFull(true); break }
         setProgress(copy.working(index + 1, files.length))
         let result: PhotoResult
         try {
-          const response = await garmentApi.aiExtract(file, 'auto', { output: 'crop', persist: true, language, expectedUserId: userId })
+          const response = await garmentApi.aiExtract(file, 'auto', {
+            output: 'crop', persist: true, language, expectedUserId: userId, importKey: importKey(file),
+          })
           const garments = response.garments ?? []
           available -= garments.length
           if (garments.length) {

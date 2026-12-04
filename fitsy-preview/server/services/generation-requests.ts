@@ -13,6 +13,7 @@ export interface GenerationRequestStore {
   claim(userId: string, key: string, fingerprint: string): Promise<GenerationClaim>
   find(userId: string, key: string): Promise<GenerationRequest | null>
   complete(userId: string, key: string, status: number, body: unknown): Promise<void>
+  abandon(userId: string, key: string, fingerprint: string): Promise<void>
   deleteUser(userId: string): Promise<void>
   close?(): void
 }
@@ -38,6 +39,11 @@ export class MemoryGenerationRequestStore implements GenerationRequestStore {
   async find(userId: string, key: string) {
     const entry = this.entries.get(JSON.stringify([userId, key]))
     return entry && entry.expires > Date.now() ? entry : null
+  }
+  async abandon(userId: string, key: string, fingerprint: string) {
+    const id = JSON.stringify([userId, key])
+    const entry = this.entries.get(id)
+    if (entry?.status === null && entry.fingerprint === fingerprint) this.entries.delete(id)
   }
   async deleteUser(userId: string) {
     for (const key of this.entries.keys()) if (JSON.parse(key)[0] === userId) this.entries.delete(key)
@@ -66,6 +72,9 @@ export class SqliteGenerationRequestStore implements GenerationRequestStore {
   }
   async complete(userId: string, key: string, status: number, body: unknown) {
     this.db.prepare('UPDATE generation_requests SET status = ?, response_json = ? WHERE user_id = ? AND request_key = ? AND status IS NULL').run(status, JSON.stringify(body), userId, key)
+  }
+  async abandon(userId: string, key: string, fingerprint: string) {
+    this.db.prepare('DELETE FROM generation_requests WHERE user_id = ? AND request_key = ? AND fingerprint = ? AND status IS NULL').run(userId, key, fingerprint)
   }
   async find(userId: string, key: string): Promise<GenerationRequest | null> {
     const row = this.db.prepare('SELECT fingerprint, status, response_json FROM generation_requests WHERE user_id = ? AND request_key = ? AND expires_at > ?')
@@ -96,6 +105,9 @@ export class PostgresGenerationRequestStore implements GenerationRequestStore {
   }
   async complete(userId: string, key: string, status: number, body: unknown) {
     await this.pool.query('UPDATE public.generation_requests SET status = $3, response_json = $4::jsonb WHERE user_id = $1 AND request_key = $2 AND status IS NULL', [userId, key, status, JSON.stringify(body)])
+  }
+  async abandon(userId: string, key: string, fingerprint: string) {
+    await this.pool.query('DELETE FROM public.generation_requests WHERE user_id = $1 AND request_key = $2 AND fingerprint = $3 AND status IS NULL', [userId, key, fingerprint])
   }
   async find(userId: string, key: string): Promise<GenerationRequest | null> {
     const { rows } = await this.pool.query<GenerationRequest>(

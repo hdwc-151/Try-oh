@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { Router, type RequestHandler } from 'express'
 import sharp from 'sharp'
 import { GARMENT_CATEGORIES, type GarmentCategory, type GarmentRecord, type GarmentResponse } from './garment.js'
@@ -19,6 +19,7 @@ import { discardImages, ImmediateStorageCleanup, type StorageCleanup } from '../
 import { GarmentColorCache } from './garment-colors.js'
 import { defaultAttributesFor, sanitizeGarmentAttributes } from './garment-attributes.js'
 import { ImageProviderError } from '../providers/image-provider-error.js'
+import { MemoryGenerationRequestStore, type GenerationRequestStore } from '../services/generation-requests.js'
 
 const upload = createImageUpload(4)
 const MAX_GARMENTS_PER_USER = 20
@@ -76,6 +77,7 @@ export function createGarmentRouter(
   rateLimits: RateLimitStore = new MemoryRateLimitStore(),
   credits?: CreditService,
   cleanup: StorageCleanup = new ImmediateStorageCleanup(images),
+  photoRequests: GenerationRequestStore = new MemoryGenerationRequestStore(),
 ) {
   const router = Router()
   const colorCache = new GarmentColorCache(images)
@@ -137,14 +139,10 @@ export function createGarmentRouter(
   router.post('/ai-extract', requireUploadAccount, aiRateLimit, singleUpload, async (request, response, next) => {
     let reservation: CreditReservation | null = null
     let outstandingCredits = 0
+    let pending: { key: string; fingerprint: string } | undefined
+    let saveAttempted = false
+    const userId = request.authUser.id
     try {
-      const maxItems = await wardrobeLimit(request.authUser)
-      const existingCount = await repository.count(request.authUser.id)
-      const remainingSlots = Math.max(0, maxItems - existingCount)
-      if (remainingSlots === 0) {
-        response.status(409).json({ message: `Gói hiện tại lưu tối đa ${maxItems} món trong tủ đồ.` })
-        return
-      }
       // Validate and decode the upload before touching credits, so a missing or
       // malformed file can never leave reserved credits behind.
       const file = request.file
@@ -153,29 +151,10 @@ export function createGarmentRouter(
         return
       }
       await validateImageContent(file)
-      const optimizedInput = await sharp(file.buffer, { limitInputPixels: 24_000_000 })
-        .rotate()
-        .resize({ width: 1_536, height: 1_536, fit: 'inside', withoutEnlargement: true })
-        .webp({ quality: 88, effort: 3 })
-        .toBuffer()
-
-      // mode=single: luồng "Thêm món đồ" theo loại, chỉ tách 1 món và chỉ giữ chỗ 1 lượt.
       const single = request.body.mode === 'single'
       const output = request.body.output === 'crop' ? 'crop'
         : single && request.body.output === 'original' ? 'original' : 'studio'
-      let maxGeneratedItems = Math.min(remainingSlots, single ? 1 : MAX_DETECTED_TARGETS)
-      if (credits && output === 'studio') {
-        const status = await credits.status(request.authUser)
-        if (!status.unlimited) maxGeneratedItems = Math.min(maxGeneratedItems, status.remaining ?? 0)
-        if (maxGeneratedItems <= 0) {
-          throw new AuthError(402, 'Bạn đã dùng hết lượt tạo ảnh. Hãy đăng ký gói phù hợp để tiếp tục.')
-        }
-        // tryConsume is atomic: if the balance dropped since status(), this throws 402
-        // and nothing is reserved.
-        reservation = await credits.reserve(request.authUser, maxGeneratedItems)
-        outstandingCredits = reservation.amount
-      }
-
+      const persist = request.body.persist === 'true' || request.body.persist === true
       const defaultCategory = (GARMENT_CATEGORIES.includes(request.body.category)
         ? request.body.category
         : 'tops') as GarmentCategory
@@ -190,6 +169,56 @@ export function createGarmentRouter(
             extractAccessories: request.body.extractAccessories === 'true' || request.body.extractAccessories === true,
           }
         : undefined
+      const language = request.body.language === 'en' || request.body.language === 'zh-Hant' ? request.body.language : 'vi'
+      const autoCategory = request.body.category === 'auto'
+      const itemType = single && typeof request.body.itemType === 'string' ? request.body.itemType : undefined
+
+      if (persist && output !== 'studio') {
+        const supplied = request.get('Idempotency-Key')
+        if (supplied !== undefined && !/^[a-zA-Z0-9_-]{8,122}$/.test(supplied)) {
+          throw new AuthError(400, 'Mã yêu cầu nhập ảnh không hợp lệ.')
+        }
+        const fingerprint = createHash('sha256')
+          .update(JSON.stringify({ output, defaultCategory, language, autoCategory, itemType, extractOptions }))
+          .update('\0')
+          .update(file.buffer)
+          .digest('hex')
+        const key = supplied ? 'photo:' + supplied : 'photo:sha256:' + fingerprint
+        const claim = await photoRequests.claim(userId, key, fingerprint)
+        if (!claim.claimed) {
+          if (claim.previous.fingerprint !== fingerprint) {
+            response.status(409).json({ code: 'idempotency_conflict', message: 'Mã yêu cầu nhập ảnh đã dùng cho ảnh hoặc tùy chọn khác.' })
+          } else if (claim.previous.status === null) {
+            response.setHeader('Retry-After', '3')
+            response.status(409).json({ code: 'photo_import_in_progress', message: 'Ảnh này đang được xử lý. Vui lòng chờ rồi kiểm tra Tủ đồ.' })
+          } else {
+            response.setHeader('Idempotency-Replayed', 'true')
+            response.status(claim.previous.status).json(claim.previous.body)
+          }
+          return
+        }
+        pending = { key, fingerprint }
+      }
+
+      const maxItems = await wardrobeLimit(request.authUser)
+      const existingCount = await repository.count(userId)
+      const remainingSlots = Math.max(0, maxItems - existingCount)
+      if (remainingSlots === 0) throw new AuthError(409, `Gói hiện tại lưu tối đa ${maxItems} món trong tủ đồ.`)
+      const optimizedInput = await sharp(file.buffer, { limitInputPixels: 24_000_000 })
+        .rotate()
+        .resize({ width: 1_536, height: 1_536, fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 88, effort: 3 })
+        .toBuffer()
+      let maxGeneratedItems = Math.min(remainingSlots, single ? 1 : MAX_DETECTED_TARGETS)
+      if (credits && output === 'studio') {
+        const status = await credits.status(request.authUser)
+        if (!status.unlimited) maxGeneratedItems = Math.min(maxGeneratedItems, status.remaining ?? 0)
+        if (maxGeneratedItems <= 0) {
+          throw new AuthError(402, 'Bạn đã dùng hết lượt tạo ảnh. Hãy đăng ký gói phù hợp để tiếp tục.')
+        }
+        reservation = await credits.reserve(request.authUser, maxGeneratedItems)
+        outstandingCredits = reservation.amount
+      }
 
       console.info(`[AI Extract] Started category=${defaultCategory} mode=${single ? 'single' : hasManualOptions ? 'manual' : 'auto'}`)
 
@@ -205,8 +234,7 @@ export function createGarmentRouter(
         optimizedInput,
         'image/webp',
         defaultCategory,
-        { ...extractOptions, maxItems: maxGeneratedItems, output, language: request.body.language,
-          autoCategory: request.body.category === 'auto', itemType: request.body.itemType },
+        { ...extractOptions, maxItems: maxGeneratedItems, output, language, autoCategory, itemType },
       )
 
       if (credits && reservation) {
@@ -216,7 +244,6 @@ export function createGarmentRouter(
       }
 
       console.info(`[AI Extract] Completed items=${items.length} failed=${failed.length}`)
-      const persist = request.body.persist === 'true' || request.body.persist === true
       if (persist) {
         const garments: GarmentResponse[] = []
         for (const item of items) {
@@ -224,7 +251,7 @@ export function createGarmentRouter(
           const key = decodeURIComponent(item.studioImageUrl.slice('/uploads/'.length))
           const record: GarmentRecord = {
             id: randomUUID(),
-            userId: request.authUser.id,
+            userId,
             name: item.name.slice(0, 80) || 'Món đồ mới',
             category: item.category,
             frontOriginalKey: key,
@@ -234,6 +261,7 @@ export function createGarmentRouter(
             createdAt: new Date().toISOString(),
             attributes: item.attributes,
           }
+          saveAttempted = true
           const created = await repository.createIfBelowLimit(record, maxItems)
           if (!created) {
             await discardImages(cleanup, [key], 'wardrobe_limit_reached')
@@ -242,7 +270,12 @@ export function createGarmentRouter(
           garments.push(toResponse(created, images))
         }
         outstandingCredits = 0
-        response.json({ items, garments, failed })
+        const result = { items, garments, failed }
+        if (pending) {
+          if (garments.length) await photoRequests.complete(userId, pending.key, 200, result)
+          else await photoRequests.abandon(userId, pending.key, pending.fingerprint)
+        }
+        response.json(result)
         return
       }
       for (const item of items) if (item.studioImageUrl.startsWith('/uploads/')) {
@@ -252,6 +285,14 @@ export function createGarmentRouter(
       outstandingCredits = 0
       response.json({ items, failed })
     } catch (error) {
+      // After a possibly committed write, keep the claim so a retry cannot duplicate garments.
+      if (pending && !saveAttempted) {
+        try {
+          await photoRequests.abandon(userId, pending.key, pending.fingerprint)
+        } catch {
+          console.warn('[AI Extract] Could not release the pending photo request.')
+        }
+      }
       if (credits && reservation && outstandingCredits > 0) {
         try {
           await credits.refund(request.authUser, { ...reservation, amount: outstandingCredits })

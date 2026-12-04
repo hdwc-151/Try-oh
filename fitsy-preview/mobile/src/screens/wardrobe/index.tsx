@@ -265,6 +265,7 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
         try {
           const result = await apiRequest<{ garments?: Garment[]; failed?: FailedExtraction[] }>('/api/garments/ai-extract', {
             method: 'POST', body: form, timeoutMs: EXTRACT_TIMEOUT_MS, expectedUserId: userId,
+            headers: { 'Idempotency-Key': 'wardrobe-' + draft.id },
           });
           await clearPendingExtract(userId);
           const items = result.garments ?? [];

@@ -90,7 +90,7 @@ export const garmentApi = {
     file: File,
     defaultCategory: GarmentCategory | 'auto',
     options?: { single?: boolean; persist?: boolean; extractOutfit?: boolean; extractAccessories?: boolean; expectedUserId?: string
-      output?: 'studio' | 'crop' | 'original'; language?: WardrobeLanguage; itemType?: GarmentTypeId },
+      output?: 'studio' | 'crop' | 'original'; language?: WardrobeLanguage; itemType?: GarmentTypeId; importKey?: string },
   ): Promise<AiExtractResponse> {
     const form = new FormData()
     form.set('file', file)
@@ -108,7 +108,9 @@ export const garmentApi = {
     if (options?.extractAccessories) {
       form.set('extractAccessories', 'true')
     }
-    const headers = options?.expectedUserId ? { 'X-Fitsy-Account': options.expectedUserId } : undefined
+    const headers = new Headers()
+    if (options?.expectedUserId) headers.set('X-Fitsy-Account', options.expectedUserId)
+    if (options?.importKey) headers.set('Idempotency-Key', options.importKey)
     const response = await apiFetch('/api/garments/ai-extract', { method: 'POST', body: form, headers })
     if (!response.ok) throw new GarmentRequestError(await parseError(response), response.status)
     return (await response.json()) as AiExtractResponse
