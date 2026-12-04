@@ -5,6 +5,10 @@ const config = getDefaultConfig(__dirname)
 
 // Giới hạn worker để tránh OOM khi bundle lớn
 config.maxWorkers = 2
+config.resolver.nodeModulesPaths = [
+  path.resolve(__dirname, 'node_modules'),
+  ...(config.resolver.nodeModulesPaths ?? []),
+]
 
 const projectRoot = path.resolve(__dirname, '..')
 

@@ -1,17 +1,20 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useRef, useState, type ComponentRef } from 'react';
-import { Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Platform, Pressable, StyleSheet, View, useColorScheme, useWindowDimensions } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
+import { StarterThumbnail } from '@/components/starter-thumbnail';
+import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useWardrobeLanguage } from '@/hooks/use-wardrobe-language';
 import { apiRequest } from '@/services/api-client';
 import { colors, radius, spacing, useBrandColors } from '@/theme';
 import type { StarterClosetOptions, StarterPreviewResult, StarterMixMode } from '../../../../server/starter/closet';
 import { defaultMixMode, starterPieceName, wardrobeMixCopy, wardrobeScoreFormat } from '../../../../src/shared/wardrobe/mix-copy';
+import { closetUiCopy } from '../../../../src/shared/wardrobe/closet-ui-copy';
 import type { WardrobeLanguage } from '../../../../src/shared/wardrobe/ui-language';
 
 type Item = StarterClosetOptions['catalog'][number];
@@ -23,16 +26,18 @@ function preview(body: unknown, signal?: AbortSignal) {
   });
 }
 
-function Choice({ label, selected = false, disabled = false, onPress, color }: {
-  label: string; selected?: boolean; disabled?: boolean; onPress: () => void; color?: string;
+function Choice({ label, selected = false, disabled = false, onPress, item }: {
+  label: string; selected?: boolean; disabled?: boolean; onPress: () => void; item?: Item;
 }) {
   const brand = useBrandColors();
+  const dark = useColorScheme() === 'dark';
   return <Pressable accessibilityRole="button" accessibilityState={{ selected, disabled }}
     disabled={disabled} onPress={onPress}
-    style={[styles.choice, selected && { backgroundColor: brand.secondary, borderColor: brand.accent },
+    style={[styles.choice, dark && { backgroundColor: '#232523', borderColor: '#525951' },
+      selected && { backgroundColor: dark ? '#293a2d' : brand.secondary, borderColor: brand.accent },
       disabled && styles.disabled]}>
-    {color && <View style={[styles.swatch, { backgroundColor: color }]} />}
-    <AppText variant="subhead" style={styles.choiceLabel} selectable={false}>{label}</AppText>
+    {item && <StarterThumbnail item={item} />}
+    <AppText variant="subhead" style={[styles.choiceLabel, dark && { color: '#f5f4f1' }]} selectable={false}>{label}</AppText>
   </Pressable>;
 }
 
@@ -63,7 +68,7 @@ function DraggableItem({ item, language, disabled, selected, onSelect, onDrop }:
 
   return <GestureDetector gesture={gesture}>
     <Animated.View style={[styles.piece, movement]}>
-      <Choice label={starterPieceName(item, language)} color={item.dominantHex} selected={selected} disabled={disabled} onPress={onSelect} />
+      <Choice label={starterPieceName(item, language)} item={item} selected={selected} disabled={disabled} onPress={onSelect} />
     </Animated.View>
   </GestureDetector>;
 }
@@ -73,8 +78,11 @@ export function StarterMixBoard({ closet, userId }: {
 }) {
   const { width, fontScale } = useWindowDimensions();
   const brand = useBrandColors();
+  const dark = useColorScheme() === 'dark';
+  const ink = dark ? '#f5f4f1' : colors.label;
   const { language } = useWardrobeLanguage();
   const copy = wardrobeMixCopy[language];
+  const ui = closetUiCopy[language];
   const format = wardrobeScoreFormat(language);
   const name = (item: Item) => starterPieceName(item, language);
   const catalog = closet.catalog.filter(item => !closet.revision || closet.itemIds.includes(item.id));
@@ -88,14 +96,17 @@ export function StarterMixBoard({ closet, userId }: {
   const [recent, setRecent] = useState<string[]>([]);
   const [comparison, setComparison] = useState<{ before: string[]; result: StarterPreviewResult }>();
   const [notice, setNotice] = useState('');
-  const dropArea = useRef<ComponentRef<typeof View>>(null);
+  const dropAreas = useRef<Partial<Record<Slot, ComponentRef<typeof View> | null>>>({});
   const input = { itemIds, lockedIds };
   const ready = itemIds.length >= 2;
+  const stableIds = useDebouncedValue(itemIds, 275);
+  const activeSlots = (Object.keys(copy.slots) as Slot[]).filter(category => catalog.some(item => item.category === category));
 
   const score = useQuery({
-    queryKey: ['starter-preview', userId, closet.revision, itemIds],
-    queryFn: ({ signal }) => preview(input, signal),
-    enabled: Boolean(userId) && ready,
+    queryKey: ['starter-preview', userId, closet.revision, stableIds],
+    queryFn: ({ signal }) => preview({ itemIds: stableIds }, signal),
+    enabled: Boolean(userId) && ready && stableIds === itemIds,
+    staleTime: 60_000,
   });
   const suggest = useMutation({
     mutationFn: () => preview({ ...input, mode, recent, suggest: true }),
@@ -117,37 +128,48 @@ export function StarterMixBoard({ closet, userId }: {
   const categoryNames = catalog.filter(item => itemIds.includes(item.id)).map(name);
   const details = comparison?.result.comparison;
   const creative = comparison?.result.creative;
-  const evaluation = comparison?.result.evaluation ?? score.data?.evaluation;
+  const evaluation = comparison?.result.evaluation ?? (stableIds === itemIds ? score.data?.evaluation : undefined);
   const row = width >= 370 && fontScale < 1.35;
 
   const select = (item: Item) => {
-    if (suggest.isPending || held || active?.id === item.id) return;
-    setIds(current => [...current.filter(id => id !== active?.id), item.id]);
+    const prior = catalog.find(candidate => candidate.category === item.category && itemIds.includes(candidate.id));
+    if (suggest.isPending || (prior && lockedIds.includes(prior.id)) || prior?.id === item.id) return;
+    setIds(current => [...current.filter(id => id !== prior?.id), item.id]);
     setComparison(undefined);
     setNotice('');
     suggest.reset();
   };
 
   return <>
-    <AppText accessibilityRole="header" variant="headline">{copy.title}</AppText>
-    <View ref={dropArea} collapsable={false} style={[styles.board, { borderColor: brand.accent }]}>
-      <AppText variant="headline">{copy.board}</AppText>
-      <AppText variant="subhead">{categoryNames.join(', ')}</AppText>
-      <AppText variant="subhead">{Platform.OS === 'web' ? copy.clickHint : copy.touchHint}</AppText>
-    </View>
-
-    <View style={styles.choices}>
-      {Object.entries(copy.slots).filter(([category]) => catalog.some(item => item.category === category)).map(([category, label]) =>
-        <Choice key={category} label={label} selected={slot === category} disabled={suggest.isPending}
-          onPress={() => setSlot(category as Slot)} />)}
+    <AppText accessibilityRole="header" variant="headline" style={{ color: ink }}>{copy.title}</AppText>
+    <View style={[styles.board, { borderColor: brand.accent }, dark && { backgroundColor: '#202420' }]}>
+      <AppText variant="headline" style={{ color: ink }}>{copy.board}</AppText>
+      <AppText variant="subhead" style={{ color: ink }}>{Platform.OS === 'web' ? copy.clickHint : copy.touchHint}</AppText>
+      <View style={styles.choices}>
+        {activeSlots.map(category => {
+          const chosen = catalog.find(item => item.category === category && itemIds.includes(item.id));
+          const label = copy.slots[category as keyof typeof copy.slots];
+          return <View key={category} ref={node => { dropAreas.current[category] = node; }} collapsable={false}
+            style={[styles.dropSlot, dark && { borderColor: '#858c82' }, slot === category && { borderColor: brand.accent }]}>
+            <Pressable accessibilityRole="button" accessibilityState={{ selected: slot === category }}
+              accessibilityLabel={label + ' · ' + (chosen ? name(chosen) : ui.emptySlot)}
+              style={{ gap: spacing.xs, minHeight: 48, justifyContent: 'center' }} onPress={() => setSlot(category)}>
+              <AppText variant="caption" style={{ color: ink, fontWeight: '700' }}>{label}</AppText>
+              {chosen && <StarterThumbnail item={chosen} size={54} />}
+              <AppText variant="caption" style={{ color: ink }}>{chosen ? name(chosen) : ui.emptySlot}</AppText>
+            </Pressable>
+          </View>;
+        })}
+      </View>
     </View>
 
     <View style={[styles.choices, styles.pieces]}>
       {selectable.map(item => <DraggableItem key={item.id} item={item} language={language}
         selected={active?.id === item.id} disabled={suggest.isPending || held}
         onSelect={() => select(item)} onDrop={(x, y) => {
-          dropArea.current?.measureInWindow((left, top, w, h) => {
+          dropAreas.current[item.category]?.measureInWindow((left, top, w, h) => {
             if (x >= left && x <= left + w && y >= top && y <= top + h) select(item);
+            else setNotice(ui.wrongSlot);
           });
         }} />)}
     </View>
@@ -164,22 +186,22 @@ export function StarterMixBoard({ closet, userId }: {
         }} />}
     </View>}
 
-    <AppText accessibilityRole="header" variant="headline">{copy.modeLabel}</AppText>
+    <AppText accessibilityRole="header" variant="headline" style={{ color: ink }}>{copy.modeLabel}</AppText>
     <View style={styles.choices}>{(Object.keys(copy.modes) as StarterMixMode[]).map(value => <Choice key={value} label={copy.modes[value]}
       selected={value === mode} disabled={suggest.isPending}
       onPress={() => { setMode(value); setComparison(undefined); setNotice(''); suggest.reset(); }} />)}</View>
     {evaluation && <View style={styles.score}>
-      <AppText variant="headline">{(creative ? copy.harmony : copy.score) + ' ' + format(evaluation.score)}/100</AppText>
-      {language === 'vi' && <AppText variant="subhead">{evaluation.vetoReason || evaluation.reason}</AppText>}
+      <AppText variant="headline" style={{ color: ink }}>{(creative ? copy.harmony : copy.score) + ' ' + format(evaluation.score)}/100</AppText>
+      {language === 'vi' && <AppText variant="subhead" style={{ color: ink }}>{evaluation.vetoReason || evaluation.reason}</AppText>}
       {creative && <>
-        <AppText variant="subhead">{copy.novelty} {format(creative.novelty)}%</AppText>
-        {creative.repetitionPenalty > 0 && <AppText variant="subhead">{copy.repetition} {format(creative.repetitionPenalty)}</AppText>}
-        <AppText variant="headline">{copy.score} {format(creative.score)}/100</AppText>
+        <AppText variant="subhead" style={{ color: ink }}>{copy.novelty} {format(creative.novelty)}%</AppText>
+        {creative.repetitionPenalty > 0 && <AppText variant="subhead" style={{ color: ink }}>{copy.repetition} {format(creative.repetitionPenalty)}</AppText>}
+        <AppText variant="headline" style={{ color: ink }}>{copy.score} {format(creative.score)}/100</AppText>
       </>}
     </View>}
     {score.isError && <AppButton title={copy.retry} variant="secondary" onPress={() => void score.refetch()} />}
     <AppButton title={copy.suggest} disabled={!ready} loading={suggest.isPending} onPress={() => suggest.mutate()} />
-    {(notice || suggest.error) && <AppText accessibilityLiveRegion="polite">{suggest.error ? copy.unavailable : notice}</AppText>}
+    {(notice || suggest.error) && <AppText accessibilityLiveRegion="polite" style={{ color: ink }}>{suggest.error ? copy.unavailable : notice}</AppText>}
 
     {comparison && details && <View style={styles.board}>
       <AppText variant="headline" accessibilityRole="header">{copy.comparison}</AppText>
@@ -217,7 +239,8 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xs, maxWidth: '100%',
   },
   choiceLabel: { flexShrink: 1, color: colors.label },
-  swatch: { width: 16, height: 16, borderRadius: radius.full, borderWidth: 1, borderColor: colors.separator },
+  dropSlot: { flexGrow: 1, flexBasis: '28%', borderRadius: radius.md, borderWidth: 1, borderStyle: 'dashed',
+    borderColor: colors.secondaryLabel, padding: spacing.sm, minWidth: 82 },
   disabled: { opacity: 0.6 },
   column: { flex: 1 },
   score: { gap: spacing.xs },

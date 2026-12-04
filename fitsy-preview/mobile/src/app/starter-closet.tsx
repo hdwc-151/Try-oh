@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View, useColorScheme } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
+import { StarterThumbnail } from '@/components/starter-thumbnail';
 import { useWardrobeLanguage } from '@/hooks/use-wardrobe-language';
 import { ScreenError, ScreenLoading } from '@/components/screen-state';
 import { useAuth } from '@/providers/auth-provider';
@@ -12,11 +13,13 @@ import { StarterMixBoard } from '@/screens/wardrobe/starter-mix-board';
 import { ApiError, apiRequest } from '@/services/api-client';
 import { colors, radius, spacing, useBrandColors } from '@/theme';
 import type { StarterClosetOptions } from '../../../server/starter/closet';
-import { starterPieceName, wardrobeMixCopy } from '../../../src/shared/wardrobe/mix-copy';
-import { wardrobeLanguages, type WardrobeLanguage } from '../../../src/shared/wardrobe/ui-language';
+import { starterPieceName } from '../../../src/shared/wardrobe/mix-copy';
+import { closetUiCopy } from '../../../src/shared/wardrobe/closet-ui-copy';
 
 export default function StarterClosetScreen() {
   const { user } = useAuth();
+  const { language } = useWardrobeLanguage();
+  const copy = closetUiCopy[language];
   const cache = useQueryClient();
   const key = ['starter-closet', user?.id];
   const query = useQuery({
@@ -29,14 +32,14 @@ export default function StarterClosetScreen() {
 
   if (!query.data) {
     return query.isError
-      ? <ScreenError message={query.error.message} onRetry={() => void query.refetch()} />
-      : <ScreenLoading label="Đang tải tủ đồ mẫu" />;
+      ? <ScreenError message={copy.reloadError} onRetry={() => void query.refetch()} />
+      : <ScreenLoading label={copy.loading} />;
   }
 
   return <ClosetScreen key={user?.id} closet={query.data} userId={user?.id}
     apply={next => cache.setQueryData(key, next)} reload={async () => {
       const result = await query.refetch();
-      if (result.error || !result.data) throw result.error ?? new Error('Chưa tải được tủ đồ mẫu.');
+      if (result.error || !result.data) throw new Error(copy.reloadError);
       return result.data;
     }} />;
 }
@@ -51,8 +54,11 @@ function ClosetScreen({ closet, userId, apply, reload }: {
 }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [notice, setNotice] = useState('');
+  const dark = useColorScheme() === 'dark';
+  const ink = dark ? '#f5f4f1' : colors.label;
   const brand = useBrandColors();
-  const { language, setLanguage } = useWardrobeLanguage();
+  const { language } = useWardrobeLanguage();
+  const copy = closetUiCopy[language];
   const save = useMutation({
     mutationFn: (body: Draft) => apiRequest<StarterClosetOptions>('/api/starter-closet', {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
@@ -60,7 +66,7 @@ function ClosetScreen({ closet, userId, apply, reload }: {
     onSuccess: next => {
       apply(next);
       setDraft(null);
-      setNotice('Đã lưu các món vào tài khoản.');
+      setNotice(copy.saved);
     },
   });
   const refresh = useMutation({
@@ -76,60 +82,48 @@ function ClosetScreen({ closet, userId, apply, reload }: {
   const complete = selected.length >= 4 && selected.some(item => item.category === 'top')
     && selected.some(item => item.category === 'bottom');
 
-  return <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.screen}>
+  return <SafeAreaView edges={['bottom', 'left', 'right']} style={[styles.screen, dark && { backgroundColor: '#181b19' }]}>
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" removeClippedSubviews={false}>
-      <AppText variant="subhead">
-        {closet.revision ? `Đã chọn ${closet.itemIds.length} món từ tủ mẫu.`
-          : `Có ${closet.catalog.length} món để thử phối.`}
+      <AppText variant="subhead" style={{ color: ink }}>
+        {closet.revision ? copy.choices(closet.itemIds.length, closet.catalog.length) : copy.available(closet.catalog.length)}
       </AppText>
       {draft ? <>
-        <AppText accessibilityRole="header" variant="headline">Các món tôi có</AppText>
-        <AppText variant="subhead">Chọn ít nhất 4 món, gồm một áo và một quần hoặc váy.</AppText>
+        <AppText accessibilityRole="header" variant="headline" style={{ color: ink }}>{copy.edit}</AppText>
+        <AppText variant="subhead" style={{ color: ink }}>{copy.needed}</AppText>
         <View style={styles.choices}>
           {closet.catalog.map(item => {
             const checked = draft.itemIds.includes(item.id);
             return <Pressable key={item.id} accessibilityRole="checkbox"
               accessibilityState={{ checked, disabled: busy }} disabled={busy}
-              style={[styles.choice, checked && { backgroundColor: brand.secondary, borderColor: brand.accent }]}
+              style={[styles.choice, dark && { backgroundColor: '#232523', borderColor: '#525951' },
+                checked && { backgroundColor: dark ? '#293a2d' : brand.secondary, borderColor: brand.accent }]}
               onPress={() => setDraft(current => current && ({
                 ...current, itemIds: checked ? current.itemIds.filter(id => id !== item.id) : [...current.itemIds, item.id],
               }))}>
-              <View style={[styles.swatch, { backgroundColor: item.dominantHex }]} />
-              <AppText variant="subhead" style={styles.choiceLabel}>{starterPieceName(item, language)}</AppText>
+              <StarterThumbnail item={item}/>
+              <AppText variant="subhead" style={[styles.choiceLabel, { color: ink }]}>{starterPieceName(item, language)}</AppText>
             </Pressable>;
           })}
         </View>
-        {conflict && <AppText accessibilityLiveRegion="polite">Tủ vừa được sửa trên thiết bị khác. Tải lựa chọn mới để chỉnh tiếp.</AppText>}
-        {refresh.error && <AppText accessibilityLiveRegion="polite">{refresh.error.message}</AppText>}
-        {!conflict && save.error && <AppText accessibilityLiveRegion="polite">{save.error.message}</AppText>}
+        {conflict && <AppText accessibilityLiveRegion="polite" style={{ color: ink }}>{copy.syncConflict}</AppText>}
+        {refresh.error && <AppText accessibilityLiveRegion="polite" style={{ color: ink }}>{copy.reloadError}</AppText>}
+        {!conflict && save.error && <AppText accessibilityLiveRegion="polite" style={{ color: ink }}>{copy.saveError}</AppText>}
         {conflict
-          ? <AppButton title="Tải lựa chọn mới" loading={refresh.isPending} onPress={() => refresh.mutate()} />
-          : <AppButton title="Lưu vào tài khoản" loading={save.isPending} disabled={!complete || busy} onPress={() => save.mutate(draft)} />}
-        <AppButton title="Hủy" variant="secondary" disabled={busy} onPress={() => {
+          ? <AppButton title={copy.refresh} loading={refresh.isPending} onPress={() => refresh.mutate()} />
+          : <AppButton title={copy.save} loading={save.isPending} disabled={!complete || busy} onPress={() => save.mutate(draft)} />}
+        <AppButton title={copy.cancel} variant="secondary" disabled={busy} onPress={() => {
           setDraft(null);
           save.reset();
           refresh.reset();
         }} />
       </> : <>
-        <AppButton title="Chọn các món tôi có" variant="secondary" onPress={() => {
+        <AppButton title={closet.revision ? copy.edit : copy.choose} variant="secondary" onPress={() => {
           setDraft({ itemIds: closet.itemIds, revision: closet.revision });
           setNotice('');
         }} />
-        {notice && <AppText accessibilityLiveRegion="polite" variant="subhead">{notice}</AppText>}
+        {notice && <AppText accessibilityLiveRegion="polite" variant="subhead" style={{ color: ink }}>{notice}</AppText>}
         <StarterMixBoard key={closet.revision} closet={closet} userId={userId} />
       </>}
-      <View style={styles.locale}>
-        <AppText accessibilityRole="header" variant="subhead">{wardrobeMixCopy[language].locale}</AppText>
-        <View style={styles.choices}>
-          {(Object.entries(wardrobeLanguages) as [WardrobeLanguage, string][]).map(([value, label]) =>
-            <Pressable key={value} accessibilityRole="button" accessibilityLanguage={value}
-              accessibilityState={{ selected: language === value }} onPress={() => setLanguage(value)}
-              style={[styles.choice, language === value && { backgroundColor: brand.secondary, borderColor: brand.accent }]}>
-              <AppText variant="subhead" selectable={false}>{label}</AppText>
-            </Pressable>
-          )}
-        </View>
-      </View>
     </ScrollView>
   </SafeAreaView>;
 }
@@ -138,12 +132,10 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.md, gap: spacing.md, alignSelf: 'center', width: '100%', maxWidth: 680 },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  locale: { gap: spacing.sm, paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: colors.separator },
   choice: {
     flexDirection: 'row', gap: spacing.sm, alignItems: 'center', minHeight: Platform.OS === 'android' ? 48 : 44,
     borderRadius: radius.md, borderWidth: 1, borderColor: colors.separator, backgroundColor: colors.surface,
     paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, maxWidth: '100%',
   },
   choiceLabel: { flexShrink: 1, color: colors.label },
-  swatch: { width: 16, height: 16, borderRadius: radius.full, borderColor: colors.separator, borderWidth: 1 },
 });

@@ -8,6 +8,7 @@ import type { WardrobeItem } from '../../../server/starter/types'
 import { useAdaptiveLayout } from '../../shared/hooks/useAdaptiveLayout'
 import { defaultMixMode, starterPieceName, wardrobeMixCopy, wardrobeScoreFormat } from '../../shared/wardrobe/mix-copy'
 import type { LandingCopy, LandingLanguage } from './landing-copy'
+import { StarterPhoto } from '../wardrobe/StarterPhoto'
 
 const slots = ['top', 'bottom', 'shoes'] as const
 type Slot = typeof slots[number]
@@ -15,18 +16,9 @@ const catalog = STARTER_CLOSET_ITEMS.filter(item => slots.some(slot => slot === 
 const initial = slots.map(slot => catalog.find(item => item.category === slot)!)
 const dragType = 'application/x-fitsy-piece'
 
-const pieceImages: Record<string, string> = {
-  'starter-white-tee': '/showcase/white-tee.webp',
-  'starter-beige-polo': '/showcase/runway/items/03-polo.webp',
-  'starter-blue-jeans': '/showcase/runway/items/10-jeans.webp',
-  'starter-white-sneakers': '/showcase/sneakers.webp',
-}
-
 function PieceVisual({ piece, small = false }: { piece: WardrobeItem; small?: boolean }) {
-  const image = pieceImages[piece.id]
   const size = small ? 'size-10' : 'h-20 w-full'
-  if (image) return <img src={image} alt="" draggable={false} loading="lazy" className={`${size} shrink-0 rounded-lg bg-[#f6f4ef] object-contain p-1`} />
-  return <span aria-hidden="true" className={`${size} shrink-0 rounded-lg border border-black/15`} style={{ backgroundColor: piece.dominantHex }} />
+  return <StarterPhoto item={piece} className={`${size} shrink-0 rounded-lg bg-[#eee8e1] object-contain`} />
 }
 
 export function MixPreview({ copy, language }: { copy: LandingCopy; language: LandingLanguage }) {
