@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AiQueueBusyError, AsyncSemaphore } from './ai-concurrency.js'
+import { AiQueueBusyError, AsyncSemaphore, outfitItemsSemaphore, singleItemSemaphore, tryOnSemaphore } from './ai-concurrency.js'
 
 describe('AsyncSemaphore', () => {
   it('bounds the waiting queue and releases the next request', async () => {
@@ -22,5 +22,15 @@ describe('AsyncSemaphore', () => {
     releaseFirst()
     await first
   })
-})
 
+  it('thử đồ, "Thêm 1 món" và tách nhiều món dùng hàng đợi riêng: một hàng đầy không chặn hàng khác', async () => {
+    let openGate!: () => void
+    const gate = new Promise<void>((resolve) => { openGate = resolve })
+    // Giữ kín hàng thử đồ (đang chạy + đang chờ) tới khi mở cổng.
+    const held = Array.from({ length: 3 }, () => tryOnSemaphore.run(() => gate))
+    await expect(singleItemSemaphore.run(async () => 'single')).resolves.toBe('single')
+    await expect(outfitItemsSemaphore.run(async () => 'outfit')).resolves.toBe('outfit')
+    openGate()
+    await Promise.all(held)
+  })
+})

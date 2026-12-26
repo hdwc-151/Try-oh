@@ -10,7 +10,8 @@ import { AppIcon } from '@/components/icon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/providers/auth-provider';
 import { protectedImageSource } from '@/services/api-client';
-import { colors, spacing } from '@/theme';
+import { spacing, useColors } from '@/theme';
+import { t } from '@/i18n';
 
 const MAX_SCALE = 4;
 const DOUBLE_TAP_SCALE = 2.5;
@@ -31,7 +32,9 @@ const clamp = (value: number, min: number, max: number) => {
  * Ảnh phóng to được: chụm để phóng (cả iOS lẫn Android), chạm đúp để phóng/thu, kéo khi đang phóng để di chuyển,
  * kéo dọc ở mức gốc để đóng. Dùng trong route /image-viewer và trong ImageViewerModal (bên trên bottom sheet).
  */
-export function ZoomableImage({ uri, title, onClose, backgroundColor = colors.background }: { uri: string; title: string; onClose: () => void; backgroundColor?: string }) {
+export function ZoomableImage({ uri, title, onClose, backgroundColor: backgroundColorProp }: { uri: string; title: string; onClose: () => void; backgroundColor?: string }) {
+  const colors = useColors();
+  const backgroundColor = backgroundColorProp ?? colors.background;
   const { session } = useAuth();
   const [frame, setFrame] = useState({ width: 0, height: 0 });
   const close = () => onClose();
@@ -132,7 +135,7 @@ export function ZoomableImage({ uri, title, onClose, backgroundColor = colors.ba
     return { opacity: dragging ? 1 - Math.min(Math.abs(translateY.get()) / (frameHeight.get() * 0.8), 0.6) : 1 };
   });
 
-  if (!uri) return <AppText variant="subhead" style={{ padding: spacing.lg, textAlign: 'center' }}>Không tìm thấy ảnh.</AppText>;
+  if (!uri) return <AppText variant="subhead" style={{ padding: spacing.lg, textAlign: 'center' }}>{t('Không tìm thấy ảnh.')}</AppText>;
   return (
     <View
       style={{ flex: 1, overflow: 'hidden', backgroundColor }}
@@ -147,7 +150,7 @@ export function ZoomableImage({ uri, title, onClose, backgroundColor = colors.ba
           <Animated.View style={[{ width: frame.width, height: frame.height }, imageStyle]}>
             <Image
               accessibilityLabel={title}
-              accessibilityHint="Chụm hoặc chạm đúp để phóng to"
+              accessibilityHint={t('Chụm hoặc chạm đúp để phóng to')}
               source={protectedImageSource(uri, session?.access_token)}
               style={{ width: '100%', height: '100%' }}
               contentFit="contain"
@@ -161,14 +164,14 @@ export function ZoomableImage({ uri, title, onClose, backgroundColor = colors.ba
 }
 
 /** Trình xem ảnh toàn màn hình mở bằng Modal, dùng được bên trên một bottom sheet (cũng là Modal). */
-export function ImageViewerModal({ uri, title = 'Xem ảnh', onClose }: { uri: string | null; title?: string; onClose: () => void }) {
+export function ImageViewerModal({ uri, title = t('Xem ảnh'), onClose }: { uri: string | null; title?: string; onClose: () => void }) {
   const insets = useSafeAreaInsets();
   return <Modal visible={Boolean(uri)} animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#000' }}>
       {uri ? <ZoomableImage uri={uri} title={title} onClose={onClose} backgroundColor="#000"/> : null}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Đóng"
+        accessibilityLabel={t('Đóng')}
         hitSlop={8}
         onPress={onClose}
         style={{ position: 'absolute', top: insets.top + spacing.sm, right: spacing.md, width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.16)' }}>

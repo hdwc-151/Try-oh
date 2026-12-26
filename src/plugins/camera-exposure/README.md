@@ -4,7 +4,7 @@ Kiểm tra ánh sáng trên một mẫu pixel RGBA trước khi người dùng b
 
 ## Dùng trong ứng dụng
 
-Cài gói bằng `npm install ./hdwc-151-camera-exposure-0.1.0.tgz`. Với web, lấy mẫu từ vùng trang phục trên khung hình đang hiển thị. Ví dụ sau dùng một canvas đã chứa mẫu đó.
+Cài gói bằng `npm install ./hdwc-151-camera-exposure-0.1.1.tgz`. Với web, lấy mẫu từ vùng trang phục trên khung hình đang hiển thị. Ví dụ sau dùng một canvas đã chứa mẫu đó.
 
 ~~~js
 import { checkCameraExposure } from '@hdwc-151/camera-exposure'
@@ -18,6 +18,4 @@ Truyền pixel RGBA theo thứ tự R, G, B, A. Hàm tính độ sáng từ RGB.
 
 ## Tạo gói
 
-Tại thư mục chứa tệp này, chạy `npm install`, `npm test` và `npm pack`. Trong bản sao đầy đủ của Try-oh đã chạy `npm ci` ở thư mục gốc, có thể bỏ bước cài đặt riêng. Tệp TGZ chứa JavaScript ESM và khai báo kiểu TypeScript. Ứng dụng có thể nhúng hàm trực tiếp mà không cần React, Expo hay SDK camera.
-
-Mã kiểm tra ánh sáng được bổ sung trong [Try-oh, commit 02a0de9](https://github.com/hdwc-151/Try-oh/commit/02a0de9).
+Tại thư mục chứa tệp này, chạy `npm install`, `npm test` và `npm pack`. Có thể dùng các thư viện đã cài từ thư mục gốc của Fitsy. Tệp TGZ chứa JavaScript ESM và khai báo kiểu TypeScript. Mô-đun xử lý ảnh độc lập với giao diện và SDK máy ảnh.

@@ -1,28 +1,47 @@
-import { useEffect } from 'react';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useEffect, useState } from 'react';
 import { View, useWindowDimensions, type DimensionValue, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 
-import { colors, radius, spacing } from '@/theme';
+import { radius, spacing, useColors, useResolvedScheme } from '@/theme';
 
-/** Khối giữ chỗ nhấp nháy nhẹ trong lúc tải. */
+const SHIMMER_MS = 1300;
+
+/** Khối giữ chỗ trong lúc tải: một vệt sáng mờ quét ngang qua (chỉ animate transform nên rất nhẹ). */
 export function SkeletonBlock({ width = '100%', height = 16, rounded = radius.md, style }: {
   width?: DimensionValue;
   height?: DimensionValue;
   rounded?: number;
   style?: StyleProp<ViewStyle>;
 }) {
+  const colors = useColors();
+  const scheme = useResolvedScheme();
   const reduceMotion = useReducedMotion();
-  const pulse = useSharedValue(0);
+  const [boxWidth, setBoxWidth] = useState(0);
+  const sweep = useSharedValue(0);
   useEffect(() => {
-    if (reduceMotion) return;
-    pulse.set(withRepeat(withTiming(1, { duration: 850, easing: Easing.inOut(Easing.quad) }), -1, true));
-    return () => cancelAnimation(pulse);
-  }, [pulse, reduceMotion]);
-  const animated = useAnimatedStyle(() => ({ opacity: 0.55 + pulse.get() * 0.4 }));
-  return <Animated.View style={[{ width, height, borderRadius: rounded, borderCurve: 'continuous', backgroundColor: colors.separator }, style, animated]}/>;
+    if (reduceMotion || !boxWidth) return;
+    sweep.set(0);
+    sweep.set(withRepeat(withTiming(1, { duration: SHIMMER_MS, easing: Easing.inOut(Easing.quad) }), -1, false));
+    return () => cancelAnimation(sweep);
+  }, [sweep, reduceMotion, boxWidth]);
+  const band = useAnimatedStyle(() => ({ transform: [{ translateX: -boxWidth + sweep.get() * boxWidth * 2 }] }));
+  return <View
+    onLayout={(event) => setBoxWidth(event.nativeEvent.layout.width)}
+    style={[{ width, height, borderRadius: rounded, borderCurve: 'continuous', backgroundColor: colors.separator, overflow: 'hidden' }, style]}>
+    {!reduceMotion && boxWidth > 0 && <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, bottom: 0, left: 0, width: boxWidth }, band]}>
+      <LinearGradient
+        colors={['rgba(255,255,255,0)', `rgba(255,255,255,${scheme === 'dark' ? 0.08 : 0.65})`, 'rgba(255,255,255,0)']}
+        start={{ x: 0, y: 0.5 }}
+        end={{ x: 1, y: 0.5 }}
+        style={{ flex: 1 }}
+      />
+    </Animated.View>}
+  </View>;
 }
 
 function Card({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
+  const colors = useColors();
   return <View style={[{ gap: spacing.sm, padding: spacing.sm, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.surface }, style]}>{children}</View>;
 }
 

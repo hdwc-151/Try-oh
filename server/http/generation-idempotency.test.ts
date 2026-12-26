@@ -2,7 +2,8 @@
 import express from 'express'
 import type { AddressInfo } from 'node:net'
 import { describe, expect, it } from 'vitest'
-import { generationIdempotency, generationReceipt } from './generation-idempotency.js'
+import { claimGeneration, generationIdempotency, generationReceipt } from './generation-idempotency.js'
+import { createFixedWindowRateLimit } from './rate-limit.js'
 import { MemoryGenerationRequestStore } from '../services/generation-requests.js'
 
 describe('AI HTTP idempotency', () => {
@@ -21,6 +22,7 @@ describe('AI HTTP idempotency', () => {
     const store = new MemoryGenerationRequestStore()
     app.get('/generate', generationReceipt(store))
     app.post('/generate', generationIdempotency(store), async (_request, response) => {
+      if (!(await claimGeneration(response))) return
       calls += 1
       started()
       await gate
@@ -61,6 +63,36 @@ describe('AI HTTP idempotency', () => {
       expect((await send(undefined, 'user-a', 'bad')).status).toBe(400)
     } finally {
       resolve()
+      await new Promise<void>(done => server.close(() => done()))
+    }
+  })
+
+  it('answers a known key without the limiter and records nothing for requests that were never claimed', async () => {
+    const app = express()
+    app.use(express.json())
+    app.use((request, _response, next) => { request.authUser = { id: 'user-a' } as Express.Request['authUser']; next() })
+    const store = new MemoryGenerationRequestStore()
+    const limiter = createFixedWindowRateLimit({ max: 2, windowMs: 60_000, key: request => request.authUser.id })
+    app.post('/generate', generationIdempotency(store, true, limiter), async (request, response) => {
+      if ((request.body as { valid?: boolean }).valid !== true) { response.status(400).json({ message: 'invalid' }); return }
+      if (!(await claimGeneration(response))) return
+      response.json({ ok: true })
+    })
+    const server = app.listen(0)
+    const url = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/generate'
+    const send = (key: string, valid = true) => fetch(url, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify({ valid }),
+    })
+    try {
+      expect((await send('request-0001')).status).toBe(200)
+      expect((await send('request-0002', false)).status).toBe(400)
+      expect((await send('request-0003')).status).toBe(429)
+      expect(await store.find('user-a', 'request-0002')).toBeNull()
+      expect(await store.find('user-a', 'request-0003')).toBeNull()
+      const replay = await send('request-0001')
+      expect(replay.status).toBe(200)
+      expect(replay.headers.get('Idempotency-Replayed')).toBe('true')
+    } finally {
       await new Promise<void>(done => server.close(() => done()))
     }
   })

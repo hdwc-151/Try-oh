@@ -1,9 +1,10 @@
 import { useEffect } from 'react';
 import { type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import Animated, { FadeInDown, FadeOut } from 'react-native-reanimated';
 
 import { AppText } from '@/components/app-text';
-import { colors, radius, spacing, useBrandColors } from '@/theme';
+import { haptic } from '@/services/haptics';
+import { radius, spacing, useBrandColors, useColors } from '@/theme';
 
 export type NoticeTone = 'error' | 'success' | 'info';
 
@@ -19,6 +20,7 @@ export function Notice({ tone, text, title, onDismiss, autoHideMs, style }: {
   autoHideMs?: number;
   style?: StyleProp<ViewStyle>;
 }) {
+  const colors = useColors();
   const brand = useBrandColors();
   useEffect(() => {
     if (!onDismiss || !autoHideMs) return;
@@ -30,8 +32,13 @@ export function Notice({ tone, text, title, onDismiss, autoHideMs, style }: {
     : tone === 'success'
       ? { background: colors.successBackground, border: '#C8E6D3', text: colors.success }
       : { background: brand.secondary, border: '#DCD3FF', text: brand.primary };
+  // Rung nhẹ khi có kết quả mới: thành công một nhịp êm, lỗi một nhịp cảnh báo.
+  useEffect(() => {
+    if (tone === 'success') haptic.success();
+    else if (tone === 'error') haptic.warning();
+  }, [tone, text]);
   return <Animated.View
-    entering={FadeIn.duration(200)}
+    entering={FadeInDown.springify().damping(15).stiffness(220)}
     exiting={FadeOut.duration(160)}
     accessibilityRole={tone === 'error' ? 'alert' : 'text'}
     accessibilityLiveRegion="polite"

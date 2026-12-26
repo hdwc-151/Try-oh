@@ -87,9 +87,6 @@ export interface NormalizeMeta {
 
 export interface NormalizedGarment {
   item: Blob
-  itemFlat: Blob
-  mask: Blob
-  thumb: Blob
   meta: NormalizeMeta
 }
 

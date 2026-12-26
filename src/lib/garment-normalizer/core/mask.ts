@@ -52,7 +52,6 @@ export function filterConnectedComponents(
       const idx = rowOffset + x
       if (M[idx] === 0 || visited[idx] === 1) continue
 
-      // Start BFS
       visited[idx] = 1
       let head = 0
       let tail = 0
@@ -88,7 +87,6 @@ export function filterConnectedComponents(
     return { cleanedM: M, retainedCount: 0 }
   }
 
-  // Sort components descending by area
   components.sort((a, b) => b.area - a.area)
 
   const keepIndices = new Set<number>()
@@ -150,13 +148,11 @@ export function fillSmallHoles(
 
   // Seed flood fill from all 4 borders where M is 0 (background)
   for (let x = 0; x < width; x++) {
-    // Top border
     const topIdx = x
     if (M[topIdx] === 0 && isExterior[topIdx] === 0) {
       isExterior[topIdx] = 1
       queue[tail++] = topIdx
     }
-    // Bottom border
     const bottomIdx = (height - 1) * width + x
     if (M[bottomIdx] === 0 && isExterior[bottomIdx] === 0) {
       isExterior[bottomIdx] = 1
@@ -165,13 +161,11 @@ export function fillSmallHoles(
   }
 
   for (let y = 1; y < height - 1; y++) {
-    // Left border
     const leftIdx = y * width
     if (M[leftIdx] === 0 && isExterior[leftIdx] === 0) {
       isExterior[leftIdx] = 1
       queue[tail++] = leftIdx
     }
-    // Right border
     const rightIdx = y * width + (width - 1)
     if (M[rightIdx] === 0 && isExterior[rightIdx] === 0) {
       isExterior[rightIdx] = 1
@@ -215,7 +209,6 @@ export function fillSmallHoles(
         continue
       }
 
-      // BFS to group hole component
       holeVisited[idx] = 1
       let hHead = 0
       let hTail = 0
@@ -243,7 +236,6 @@ export function fillSmallHoles(
       }
 
       if (holePixels.length < maxHoleArea) {
-        // Fill hole!
         for (let i = 0; i < holePixels.length; i++) {
           const p = holePixels[i]
           filledM[p] = 1

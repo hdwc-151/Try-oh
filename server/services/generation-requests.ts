@@ -14,8 +14,16 @@ export interface GenerationRequestStore {
   find(userId: string, key: string): Promise<GenerationRequest | null>
   complete(userId: string, key: string, status: number, body: unknown): Promise<void>
   deleteUser(userId: string): Promise<void>
+  /**
+   * Đánh dấu thất bại các yêu cầu còn chờ quá `olderThanMs` (tiến trình bị deploy/crash cắt ngang),
+   * trả về các yêu cầu vừa đánh dấu để hoàn credit. Chỉ gọi với ngưỡng lớn hơn nhiều timeout của provider.
+   */
+  failStale(olderThanMs: number, status: number, body: unknown): Promise<{ userId: string; key: string }[]>
   close?(): void
 }
+
+/** Khoá sổ credit của một lượt tạo ảnh, gắn với Idempotency-Key và người dùng. */
+export const generationCreditKey = (userId: string, requestKey: string) => `gen:${userId}:${requestKey}`
 
 // Retain pending claims too. Clearing one could repeat a paid call after a crash.
 const RETENTION_MS = 7 * 24 * 60 * 60 * 1000
@@ -41,6 +49,17 @@ export class MemoryGenerationRequestStore implements GenerationRequestStore {
   }
   async deleteUser(userId: string) {
     for (const key of this.entries.keys()) if (JSON.parse(key)[0] === userId) this.entries.delete(key)
+  }
+  async failStale(olderThanMs: number, status: number, body: unknown) {
+    const cutoff = Date.now() + RETENTION_MS - olderThanMs
+    const failed: { userId: string; key: string }[] = []
+    for (const [id, entry] of this.entries) {
+      if (entry.status !== null || entry.expires > cutoff) continue
+      Object.assign(entry, { status, body })
+      const [userId, key] = JSON.parse(id) as [string, string]
+      failed.push({ userId, key })
+    }
+    return failed
   }
 }
 
@@ -73,6 +92,13 @@ export class SqliteGenerationRequestStore implements GenerationRequestStore {
     return row ? { fingerprint: row.fingerprint, status: row.status, body: row.response_json === null ? null : JSON.parse(row.response_json) } : null
   }
   async deleteUser(userId: string) { this.db.prepare('DELETE FROM generation_requests WHERE user_id = ?').run(userId) }
+  async failStale(olderThanMs: number, status: number, body: unknown) {
+    // Bảng SQLite không có created_at: expires_at = lúc nhận + RETENTION_MS.
+    const cutoff = Date.now() + RETENTION_MS - olderThanMs
+    const rows = this.db.prepare('UPDATE generation_requests SET status = ?, response_json = ? WHERE status IS NULL AND expires_at <= ? RETURNING user_id, request_key')
+      .all(status, JSON.stringify(body), cutoff) as { user_id: string; request_key: string }[]
+    return rows.map(row => ({ userId: row.user_id, key: row.request_key }))
+  }
   close() { this.db.close() }
 }
 
@@ -105,4 +131,14 @@ export class PostgresGenerationRequestStore implements GenerationRequestStore {
     return rows[0] ?? null
   }
   async deleteUser(userId: string) { await this.pool.query('DELETE FROM public.generation_requests WHERE user_id = $1', [userId]) }
+  async failStale(olderThanMs: number, status: number, body: unknown) {
+    const { rows } = await this.pool.query<{ user_id: string; request_key: string }>(
+      `UPDATE public.generation_requests SET status = $1, response_json = $2::jsonb
+       WHERE ctid IN (SELECT ctid FROM public.generation_requests
+                      WHERE status IS NULL AND created_at < now() - make_interval(secs => $3) LIMIT 200 FOR UPDATE SKIP LOCKED)
+         AND status IS NULL
+       RETURNING user_id, request_key`,
+      [status, JSON.stringify(body), olderThanMs / 1000])
+    return rows.map(row => ({ userId: row.user_id, key: row.request_key }))
+  }
 }

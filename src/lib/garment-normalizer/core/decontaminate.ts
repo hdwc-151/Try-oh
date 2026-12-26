@@ -58,7 +58,6 @@ export function decontaminateColors(
 
   if (activeCoreCount === 0) return
 
-  // Separate RGB channels into flat working arrays
   const r = new Uint8ClampedArray(total)
   const g = new Uint8ClampedArray(total)
   const b = new Uint8ClampedArray(total)
@@ -83,7 +82,6 @@ export function decontaminateColors(
   const dx = [-1, 0, 1, -1, 1, -1, 0, 1]
   const dy = [-1, -1, -1, 0, 0, 1, 1, 1]
 
-  // Iterative dilation outward
   for (let round = 0; round < maxRounds; round++) {
     let frontierCount = 0
 
@@ -94,7 +92,6 @@ export function decontaminateColors(
         // Only target non-core pixels that have some alpha
         if (known[idx] === 1 || data[idx * 4 + 3] === 0) continue
 
-        // Check if adjacent to known area
         let sumR = 0
         let sumG = 0
         let sumB = 0
@@ -126,7 +123,6 @@ export function decontaminateColors(
 
     if (frontierCount === 0) break
 
-    // Commit frontier colors
     for (let i = 0; i < frontierCount; i++) {
       const idx = frontierIndices[i]
       known[idx] = 1
@@ -136,7 +132,6 @@ export function decontaminateColors(
     }
   }
 
-  // Write decontaminated colors back to original buffer where alpha > 0
   for (let i = 0; i < total; i++) {
     if (data[i * 4 + 3] > 0 && known[i] === 1) {
       data[i * 4] = r[i]
@@ -183,7 +178,6 @@ export function softenAndErodeAlpha(
     origAlpha[i] = data[i * 4 + 3]
   }
 
-  // Horizontal blur pass
   const hBlur = new Float32Array(total)
   for (let y = 0; y < height; y++) {
     const row = y * width
@@ -203,7 +197,6 @@ export function softenAndErodeAlpha(
     }
   }
 
-  // Vertical blur pass
   const softenedAlpha = new Uint8ClampedArray(total)
   for (let y = 0; y < height; y++) {
     const ym2 = Math.max(0, y - 2) * width

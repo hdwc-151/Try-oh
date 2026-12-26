@@ -24,11 +24,19 @@ export class BillingService {
     return (['payos', 'momo'] as const).map((id) => ({ id, available: this.gateways.has(id) }))
   }
 
-  async createCheckout(user: PublicUser, input: { planId?: unknown; provider?: unknown }) {
+  /**
+   * returnTo: 'app' khi app mobile mở trang thanh toán. Cổng thanh toán vẫn quay về trang web /goi-dang-ky (địa chỉ
+   * https cố định), kèm app=1 để trang đó chuyển sang app Fitsy qua scheme cố định của app. Không nhận địa chỉ quay lại
+   * tuỳ ý từ client, nên không thành chỗ chuyển hướng mở (open redirect).
+   */
+  async createCheckout(user: PublicUser, input: { planId?: unknown; provider?: unknown; returnTo?: unknown }) {
     if (!isSubscriptionPlanId(input.planId) || input.planId === 'free') {
       throw new AuthError(400, 'Gói thanh toán không hợp lệ.')
     }
     if (!isProvider(input.provider)) throw new AuthError(400, 'Phương thức thanh toán không hợp lệ.')
+    if (input.returnTo !== undefined && input.returnTo !== 'web' && input.returnTo !== 'app') {
+      throw new AuthError(400, 'Nơi quay lại sau thanh toán không hợp lệ.')
+    }
     const gateway = this.gateways.get(input.provider)
     if (!gateway) throw new AuthError(503, 'Phương thức thanh toán này chưa được cấu hình.')
 
@@ -50,6 +58,7 @@ export class BillingService {
     const returnUrl = new URL('/goi-dang-ky', this.appBaseUrl)
     returnUrl.searchParams.set('payment', 'pending')
     returnUrl.searchParams.set('order', order.id)
+    if (input.returnTo === 'app') returnUrl.searchParams.set('app', '1')
     const cancelUrl = new URL(returnUrl)
     cancelUrl.searchParams.set('payment', 'cancelled')
 

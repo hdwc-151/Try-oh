@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 const ALLOWED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 const MAX_FILE_SIZE = 10 * 1024 * 1024
 const MAX_EDGE = 1024
@@ -10,8 +11,8 @@ export type ProcessedPersonImage = {
 }
 
 export const validatePersonImage = (file: File): string | null => {
-  if (!ALLOWED_TYPES.has(file.type)) return 'Chỉ chấp nhận ảnh JPG, PNG hoặc WebP.'
-  if (file.size > MAX_FILE_SIZE) return 'Ảnh phải nhỏ hơn hoặc bằng 10MB.'
+  if (!ALLOWED_TYPES.has(file.type)) return t('Chỉ chấp nhận ảnh JPG, PNG hoặc WebP.')
+  if (file.size > MAX_FILE_SIZE) return t('Ảnh phải nhỏ hơn hoặc bằng 10MB.')
   return null
 }
 
@@ -25,7 +26,7 @@ const loadImage = (file: File): Promise<HTMLImageElement> =>
     }
     image.onerror = () => {
       URL.revokeObjectURL(url)
-      reject(new Error('Không thể đọc ảnh.'))
+      reject(new Error(t('Không thể đọc ảnh.')))
     }
     image.src = url
   })
@@ -33,7 +34,7 @@ const loadImage = (file: File): Promise<HTMLImageElement> =>
 const canvasToBlob = (canvas: HTMLCanvasElement): Promise<Blob> =>
   new Promise((resolve, reject) => {
     canvas.toBlob(
-      (blob) => blob ? resolve(blob) : reject(new Error('Không thể resize ảnh.')),
+      (blob) => blob ? resolve(blob) : reject(new Error(t('Không thể resize ảnh.'))),
       'image/jpeg',
       0.92,
     )
@@ -43,14 +44,14 @@ export const analyzePersonImageDimensions = (width: number, height: number): str
   const warnings: string[] = []
   const ratio = height / width
   if (height <= width) {
-    warnings.push('Ảnh đang nằm ngang. Nên dùng ảnh dọc, toàn thân từ đầu đến chân.')
+    warnings.push(t('Ảnh đang nằm ngang. Nên dùng ảnh dọc, toàn thân từ đầu đến chân.'))
   } else if (ratio < 1.35) {
-    warnings.push('Ảnh khá vuông; hãy kiểm tra đầu và bàn chân đều nằm trọn trong khung.')
+    warnings.push(t('Ảnh khá vuông; hãy kiểm tra đầu và bàn chân đều nằm trọn trong khung.'))
   } else if (ratio > 2.4) {
-    warnings.push('Ảnh rất hẹp; cơ thể có thể bị cắt mất hai bên.')
+    warnings.push(t('Ảnh rất hẹp; cơ thể có thể bị cắt mất hai bên.'))
   }
   if (width < 480 || height < 720) {
-    warnings.push('Độ phân giải thấp có thể làm giảm chất lượng ảnh AI.')
+    warnings.push(t('Độ phân giải thấp có thể làm giảm chất lượng ảnh AI.'))
   }
   return warnings
 }
@@ -64,7 +65,7 @@ export async function processPersonImage(file: File): Promise<ProcessedPersonIma
   canvas.width = width
   canvas.height = height
   const context = canvas.getContext('2d')
-  if (!context) throw new Error('Trình duyệt không hỗ trợ xử lý ảnh.')
+  if (!context) throw new Error(t('Trình duyệt không hỗ trợ xử lý ảnh.'))
   context.imageSmoothingEnabled = true
   context.imageSmoothingQuality = 'high'
   // JPEG không có alpha. Nền trắng chỉ được dùng cho vùng vốn trong suốt;

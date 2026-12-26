@@ -5,6 +5,7 @@ import {
   createFixedWindowRateLimit,
   createTokenBucketRateLimit,
   MemoryRateLimitStore,
+  networkAddress,
 } from './rate-limit.js'
 
 type MiddlewareResult = {
@@ -61,6 +62,19 @@ describe('rate limit', () => {
     expect((await runMiddleware(middleware)).status).toBe(429)
     now += 1_000
     expect((await runMiddleware(middleware)).next).toBe(true)
+  })
+
+  it('gom IPv6 theo /64 và giữ nguyên IPv4', () => {
+    expect(networkAddress('2001:db8:1:2:3:4:5:6')).toBe('2001:db8:1:2::/64')
+    expect(networkAddress('2001:DB8:1:2::9')).toBe('2001:db8:1:2::/64')
+    expect(networkAddress('2001:db8::1')).toBe('2001:db8:0:0::/64')
+    expect(networkAddress('::1')).toBe('0:0:0:0::/64')
+    expect(networkAddress('fe80::1%eth0')).toBe('fe80:0:0:0::/64')
+    for (const mapped of ['::ffff:203.0.113.10', '::ffff:cb00:710a', '0:0:0:0:0:ffff:203.0.113.10']) {
+      expect(networkAddress(mapped)).toBe('203.0.113.10')
+    }
+    expect(networkAddress('203.0.113.10')).toBe('203.0.113.10')
+    expect(networkAddress('unknown')).toBe('unknown')
   })
 
   it('không lưu email hoặc IP thô trong bucket key', () => {

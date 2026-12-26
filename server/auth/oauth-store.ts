@@ -10,10 +10,12 @@ export type PendingOAuth = {
   /** Same-site path to open afterwards (web), or the app's redirect URL (mobile). */
   redirectTo: string
   client: 'web' | 'mobile'
+  /** Mobile: hash of the secret only the app that started the sign-in holds. */
+  claimHash?: string
 }
 
 /** A finished sign-in waiting for the mobile app to collect it, exactly once. */
-export type PendingSession = { accessToken: string; refreshToken: string; expiresAt: number }
+export type PendingSession = { accessToken: string; refreshToken: string; expiresAt: number; claimHash?: string }
 
 const PENDING_TTL_MS = 10 * 60 * 1000
 const SESSION_TTL_MS = 2 * 60 * 1000
@@ -74,6 +76,8 @@ export class OAuthStore implements OAuthStateStore {
 }
 
 export const newBrowserSecret = () => randomBytes(24).toString('base64url')
+export const newClaimSecret = () => randomBytes(32).toString('base64url')
+export const hashClaimSecret = (secret: string) => createHash('sha256').update(secret).digest('base64url')
 
 type Kind = 'pending' | 'session'
 const hashKey = (key: string) => createHash('sha256').update(key).digest('base64url')

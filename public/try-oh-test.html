@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#141a3c" />
+    <meta name="description" content="Mở Try-oh và kiểm tra các luồng web chính." />
+    <title>Try-oh | Kiểm thử web</title>
+    <style>
+      :root { color-scheme: light; font-family: Inter, "Be Vietnam Pro", system-ui, sans-serif; background: #f7f6f1; color: #171a2b; }
+      * { box-sizing: border-box; }
+      body { margin: 0; min-height: 100vh; }
+      main { width: min(100% - 32px, 860px); margin: 0 auto; padding: 32px 0 48px; }
+      header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 0 36px; }
+      .brand { color: #141a3c; font-size: 1.15rem; font-weight: 750; text-decoration: none; }
+      .eyebrow { color: #545d80; font-size: .76rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+      h1 { max-width: 680px; margin: 8px 0 12px; color: #141a3c; font-size: clamp(2rem, 7vw, 3.5rem); line-height: 1.08; letter-spacing: -.04em; }
+      .intro { max-width: 660px; color: #555a6b; font-size: 1rem; line-height: 1.7; }
+      .actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 24px 0 32px; }
+      .button { display: inline-flex; min-height: 46px; align-items: center; justify-content: center; padding: 0 18px; border: 1px solid #141a3c; border-radius: 12px; background: #141a3c; color: white; font-weight: 700; text-decoration: none; }
+      .button.secondary { background: transparent; color: #141a3c; }
+      section { margin-top: 24px; padding: 22px; border: 1px solid #e5e3db; border-radius: 18px; background: white; }
+      h2 { margin: 0 0 14px; color: #141a3c; font-size: 1.15rem; }
+      ol { display: grid; gap: 12px; margin: 0; padding-left: 22px; color: #424758; line-height: 1.65; }
+      footer { margin-top: 24px; color: #666a78; font-size: .9rem; line-height: 1.6; }
+      @media (max-width: 520px) { main { width: min(100% - 24px, 860px); padding-top: 18px; } header { padding-bottom: 26px; } section { padding: 18px; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <a class="brand" href="/">Try-oh</a>
+        <span class="eyebrow">Trang kiểm thử web</span>
+      </header>
+      <p class="eyebrow">Bản kiểm thử giao diện và luồng sản phẩm</p>
+      <h1>Kiểm tra các luồng chính của Try-oh</h1>
+      <p class="intro">Mở ứng dụng để kiểm tra tủ đồ, phối bộ, ảnh tổng quan và khu vực theo vai trò. Dùng tài khoản cùng dữ liệu thử nghiệm được cấp cho đợt kiểm tra.</p>
+      <div class="actions">
+        <a class="button" href="/">Mở ứng dụng Try-oh</a>
+        <a class="button secondary" href="/">Quay lại trang chủ</a>
+      </div>
+      <section aria-labelledby="user-checks">
+        <h2 id="user-checks">Luồng người dùng</h2>
+        <ol>
+          <li>Đăng nhập hoặc vào chế độ demo, rồi mở Tủ đồ.</li>
+          <li>Thêm một món, chọn nhiều ảnh và kiểm tra ảnh xem trước cùng nhãn phân loại.</li>
+          <li>Chọn hoặc kéo món vào vùng phối bộ. Kiểm tra ảnh món vẫn hiện trong khay và trong bộ đã chọn.</li>
+          <li>Mở bộ đã lưu và phần tổng quan. Kiểm tra ảnh mặt trước, mặt sau và ảnh thu nhỏ.</li>
+          <li>Thu hẹp cửa sổ để kiểm tra bố cục web trên màn hình điện thoại.</li>
+        </ol>
+      </section>
+      <section aria-labelledby="role-checks">
+        <h2 id="role-checks">Luồng theo vai trò</h2>
+        <ol>
+          <li>Mở không gian KOC/KOL và kiểm tra trang, bài đăng, sản phẩm liên kết.</li>
+          <li>Với tài khoản quản trị được cấp quyền, mở trang quản trị và kiểm tra mục cờ tính năng.</li>
+          <li>Đổi ngôn ngữ ở phần cài đặt, sau đó kiểm tra nhãn chính ở Tủ đồ và phần phối bộ.</li>
+        </ol>
+      </section>
+      <footer>Trang này không tải thư viện ngoài và không nhận ảnh hay thông tin tài khoản. Dữ liệu kiểm thử cần được tạo trong chính ứng dụng.</footer>
+    </main>
+  </body>
+</html>

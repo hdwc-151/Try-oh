@@ -1,5 +1,6 @@
 import Database from 'better-sqlite3'
 import type { BillingRepository } from './billing-repository.js'
+import { nextExpiry } from './plan-time.js'
 import type { CreatePaymentOrder, PaymentOrder, PaymentProvider, PaymentStatus } from './types.js'
 
 type Row = {
@@ -76,8 +77,7 @@ export class SqliteBillingRepository implements BillingRepository {
       if (!order || order.status !== 'pending') return order
       const profile = this.database.prepare('SELECT subscription_plan,subscription_expires_at FROM users WHERE id=?').get(order.userId) as { subscription_plan: string; subscription_expires_at: string | null } | undefined
       const current = profile?.subscription_expires_at ? new Date(profile.subscription_expires_at) : null
-      const startsAt = current && current.getTime() > Date.now() ? current : new Date()
-      const expiresAt = new Date(startsAt.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString()
+      const expiresAt = nextExpiry(profile?.subscription_plan, current, order.planId).toISOString()
       this.database.prepare('UPDATE users SET subscription_plan=?,credit_balance=MIN(1000000,credit_balance+?),subscription_expires_at=? WHERE id=?').run(order.planId, imageCredits, expiresAt, order.userId)
       const balance = (this.database.prepare('SELECT credit_balance FROM users WHERE id=?').get(order.userId) as { credit_balance: number } | undefined)?.credit_balance
       if (balance === undefined) throw new Error('Không tìm thấy hồ sơ nhận quyền lợi thanh toán.')

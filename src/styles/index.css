@@ -33,7 +33,7 @@ body {
 #root { min-height: 100dvh; }
 body:has([aria-modal="true"]) { overflow: hidden; }
 .dark body { background: rgb(var(--color-canvas)); }
-.dark :where(.bg-white, .bg-white\/40, .bg-white\/50, .bg-white\/60, .bg-white\/70, .bg-white\/80, .bg-white\/85, .bg-white\/90, .bg-white\/95) {
+.dark :where(.bg-white, .bg-white\/30, .bg-white\/40, .bg-white\/50, .bg-white\/60, .bg-white\/65, .bg-white\/70, .bg-white\/75, .bg-white\/80, .bg-white\/85, .bg-white\/90, .bg-white\/95) {
   background-color: rgba(31, 36, 34, 0.94) !important;
 }
 .dark :where(
@@ -47,6 +47,67 @@ body:has([aria-modal="true"]) { overflow: hidden; }
 ) {
   border-color: rgba(255, 255, 255, 0.1) !important;
 }
+.dark :where([class*="bg-black/["]):not([class*="dark:"]) {
+  background-color: rgba(255, 255, 255, 0.06);
+}
+.dark :where([class*="hover:bg-black"]):hover:not([class*="dark:"]) {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+.dark :where(.bg-sand-50, .bg-sand-100, .bg-sand-100\/80, .bg-stone-50, .bg-stone-100, .bg-neutral-50, .bg-gray-50, [class*="bg-[#eeece6]"], [class*="bg-[#f3f0ea]"], [class*="bg-[#f4f2ec]"], [class*="bg-[#eae7de]"], [class*="bg-[#faf8f4]"], [class*="bg-[#fbfaf8]"]):not([class*="dark:"]) {
+  background-color: rgba(34, 40, 38, 0.92);
+}
+.dark :where(.bg-sage-50, .bg-sage-50\/40, .bg-sage-100):not([class*="dark:"]) {
+  background-color: rgba(74, 118, 88, 0.2);
+}
+.dark :where(.border-sage-200, .border-sage-300):not([class*="dark:"]) {
+  border-color: rgba(116, 173, 134, 0.3);
+}
+.dark :where(.text-sage-600, .text-sage-700, .text-sage-800):not([class*="dark:"]) {
+  color: #a7d7b8;
+}
+.dark :where(.bg-emerald-50, .bg-emerald-100):not([class*="dark:"]) {
+  background-color: rgba(16, 185, 129, 0.16);
+}
+.dark :where(.border-emerald-200, .border-emerald-200\/60):not([class*="dark:"]) {
+  border-color: rgba(52, 211, 153, 0.28);
+}
+.dark :where(.text-emerald-700, .text-emerald-800):not([class*="dark:"]) {
+  color: #6ee7b7;
+}
+.dark :where(.bg-amber-50, .bg-amber-100):not([class*="dark:"]) {
+  background-color: rgba(245, 158, 11, 0.16);
+}
+.dark :where(.border-amber-200, .border-amber-200\/60, .border-amber-300, .border-amber-300\/80):not([class*="dark:"]) {
+  border-color: rgba(251, 191, 36, 0.28);
+}
+.dark :where(.text-amber-700, .text-amber-800, .text-amber-900):not([class*="dark:"]) {
+  color: #fcd34d;
+}
+.dark :where(.bg-red-50, .bg-red-100):not([class*="dark:"]) {
+  background-color: rgba(239, 68, 68, 0.16);
+}
+.dark :where(.border-red-100, .border-red-200):not([class*="dark:"]) {
+  border-color: rgba(248, 113, 113, 0.28);
+}
+.dark :where(.text-red-600, .text-red-700):not([class*="dark:"]) {
+  color: #fca5a5;
+}
+.dark :where(.bg-blue-50, .bg-blue-100):not([class*="dark:"]) {
+  background-color: rgba(59, 130, 246, 0.16);
+}
+.dark :where(.text-blue-600, .text-blue-700):not([class*="dark:"]) {
+  color: #93c5fd;
+}
+.dark :where(.text-black\/20, .text-black\/40, .text-black\/50, .text-black\/60, .text-black\/70):not([class*="dark:"]) {
+  color: rgba(235, 241, 237, 0.55);
+}
+.dark :where(.bg-ink.text-white):not([class*="dark:"]) {
+  background-color: rgb(var(--color-ink));
+  color: #141716;
+}
+.dark :where([class*="bg-[#16171"], [class*="bg-[#111114]"]):not([class*="dark:"]) {
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
 button, input { font: inherit; }
 button { -webkit-tap-highlight-color: transparent; }
 button:not(:disabled) { cursor: pointer; }
@@ -55,6 +116,13 @@ img { display: block; }
 ::selection { color: #17211d; background: #dfe9dc; }
 .scrollbar-none { scrollbar-width: none; }
 .scrollbar-none::-webkit-scrollbar { display: none; }
+/* Thanh cuộn ngang mảnh, chỉ hiện rõ khi rê chuột: dùng cho dải món đã chọn. */
+.scrollbar-thin-x { scrollbar-width: thin; scrollbar-color: rgb(0 0 0 / 0.18) transparent; }
+.scrollbar-thin-x::-webkit-scrollbar { height: 6px; }
+.scrollbar-thin-x::-webkit-scrollbar-thumb { border-radius: 9999px; background: rgb(0 0 0 / 0.18); }
+.scrollbar-thin-x::-webkit-scrollbar-track { background: transparent; }
+.dark .scrollbar-thin-x { scrollbar-color: rgb(255 255 255 / 0.22) transparent; }
+.dark .scrollbar-thin-x::-webkit-scrollbar-thumb { background: rgb(255 255 255 / 0.22); }
 
 @media (max-width: 639px) {
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
@@ -119,7 +187,8 @@ img { display: block; }
 
 .app-page-transition {
   view-transition-name: app-page;
-  animation: app-page-enter 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  /* "backwards" thay vì "both": sau khi chạy xong không giữ transform, nếu không khung trang tạo stacking context và che lớp phủ modal dưới header. */
+  animation: app-page-enter 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .wardrobe-tab-track {
@@ -144,6 +213,11 @@ img { display: block; }
 }
 
 .wardrobe-tab-track[data-indicator-ready="true"] .wardrobe-tab-indicator { opacity: 1; }
+.dark .wardrobe-tab-indicator {
+  background: rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.32);
+}
 
 .wardrobe-tab-button {
   transition:
@@ -313,35 +387,472 @@ img { display: block; }
   animation: app-page-enter 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* Thanh điều hướng bên trái (SideNavigation.tsx). Nền thanh và khung con là một đường SVG vẽ bằng JS. */
+.app-side-nav {
+  --side-slot: min(58px, calc((100dvh - 108px) / var(--nav-count, 8)));
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 46; /* trên nút "Bắt đầu" (45) để khung con không bị đè, dưới hộp thoại (50) */
+}
+
+.app-side-shape {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 420px;
+  height: 100dvh;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 11px rgba(0, 0, 0, 0.09));
+}
+
+.app-side-shape path {
+  fill: #ebebee;
+  stroke: rgba(0, 0, 0, 0.1);
+  stroke-width: 1;
+}
+
+.dark .app-side-shape {
+  filter: drop-shadow(0 10px 15px rgba(0, 0, 0, 0.35));
+}
+
+.dark .app-side-shape path {
+  fill: #18191e;
+  stroke: rgba(255, 255, 255, 0.13);
+}
+
+.app-side-rail {
+  position: fixed;
+  left: 20px;
+  /* Giữa phần màn hình bên dưới header. */
+  top: calc(50% + 32px);
+  width: 52px;
+  padding: 6px 0;
+  transform: translateY(-50%);
+  touch-action: none;
+  user-select: none;
+}
+
+.app-side-item {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  height: var(--side-slot);
+  place-items: center;
+  border-radius: 9999px;
+}
+
+.app-side-panel {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 270px;
+  padding: 22px;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 160ms, visibility 160ms;
+}
+
+.app-side-panel.is-open {
+  opacity: 1;
+  visibility: inherit;
+  transition-delay: 70ms;
+}
+
+.app-side-current {
+  background: rgba(255, 255, 255, 0.8);
+}
+
+.dark .app-side-current {
+  background: rgba(255, 255, 255, 0.14);
+}
+
 .app-nav-slider {
   position: absolute;
-  top: 0.375rem;
-  bottom: 0.375rem;
-  left: 0.375rem;
-  width: calc((100% - 0.75rem) / 7);
+  left: 5px;
+  top: 6px;
+  width: 42px;
+  height: var(--side-slot);
   border-radius: 9999px;
-  background-color: rgba(255, 255, 255, 0.16);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.22), 0 2px 10px rgba(0, 0, 0, 0.35);
-  backdrop-filter: blur(8px);
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    rgba(255, 255, 255, 0.22) 38%,
+    rgba(255, 255, 255, 0.56) 80%,
+    rgba(255, 255, 255, 0.84) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.98),
+    inset 0 -1.5px 2px rgba(255, 255, 255, 0.65),
+    inset 2.5px 0 6px rgba(125, 200, 255, 0.36),
+    inset -2.5px 0 6px rgba(255, 195, 138, 0.36),
+    0 4px 14px rgba(0, 0, 0, 0.12),
+    0 1px 3px rgba(0, 0, 0, 0.07);
   pointer-events: none;
-  will-change: transform;
   transform-origin: center center;
-  transition: transform 380ms cubic-bezier(0.25, 1.15, 0.45, 1);
+  transition:
+    box-shadow 240ms ease,
+    background 240ms ease;
 }
 
-.app-nav-slider.is-animating {
-  animation: app-nav-stretch-slide 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+.dark .app-nav-slider {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(255, 255, 255, 0.09) 50%,
+    rgba(255, 255, 255, 0.18) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow:
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.48),
+    inset 0 -1.5px 2px rgba(255, 255, 255, 0.16),
+    inset 2.5px 0 6px rgba(125, 200, 255, 0.26),
+    inset -2.5px 0 6px rgba(255, 195, 138, 0.26),
+    0 4px 16px rgba(0, 0, 0, 0.4);
 }
 
-@keyframes app-nav-stretch-slide {
+.app-nav-slider.is-droplet {
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.98),
+    inset 0 -2px 3px rgba(255, 255, 255, 0.72),
+    inset 3.5px 0 9px rgba(110, 195, 255, 0.48),
+    inset -3.5px 0 9px rgba(255, 185, 120, 0.46),
+    0 10px 24px rgba(0, 0, 0, 0.18),
+    0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+.dark .viewfinder-corner-tl,
+.dark .viewfinder-corner-tr,
+.dark .viewfinder-corner-bl,
+.dark .viewfinder-corner-br {
+  border-color: rgba(235, 241, 237, 0.25);
+}
+
+/* ====================================================================
+   Landing Motion Keyframes (Fitsy Dynamic Landing)
+   ==================================================================== */
+@keyframes shimmer-sweep {
   0% {
-    transform: translate3d(calc(var(--from-idx, 0) * 100%), 0, 0) scaleX(1);
+    background-position: 0% 50%;
   }
-  42% {
-    transform: translate3d(calc((var(--from-idx, 0) + var(--to-idx, 0)) * 50%), 0, 0) scaleX(calc(1 + var(--dist, 1) * 0.26));
+  50% {
+    background-position: 100% 50%;
   }
   100% {
-    transform: translate3d(calc(var(--to-idx, 0) * 100%), 0, 0) scaleX(1);
+    background-position: 0% 50%;
   }
+}
+
+.animate-shimmer-sweep {
+  animation: shimmer-sweep 5s ease-in-out infinite;
+}
+
+@keyframes float-slow-1 {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes float-slow-2 {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(8px);
+  }
+}
+
+.animate-float-slow-1 {
+  animation: float-slow-1 4.5s ease-in-out infinite;
+}
+
+.animate-float-slow-2 {
+  animation: float-slow-2 5.5s ease-in-out infinite;
+}
+
+@keyframes marquee-continuous {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee-continuous {
+  animation: marquee-continuous 32s linear infinite;
+}
+
+@keyframes cta-glow-breathe {
+  0%, 100% {
+    transform: translate(-50%, -50%) scale(0.92);
+    opacity: 0.18;
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.08);
+    opacity: 0.32;
+  }
+}
+
+.animate-cta-glow {
+  animation: cta-glow-breathe 4.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-shimmer-sweep,
+  .animate-float-slow-1,
+  .animate-float-slow-2,
+  .animate-marquee-continuous,
+  .animate-cta-glow {
+    animation: none !important;
+  }
+}
+
+/* ====================================================================
+   Outfit Composer Animations
+   ==================================================================== */
+@keyframes outfit-slide-in {
+  0% {
+    opacity: 0;
+    transform: translateX(24px) scale(0.96);
+  }
+  70% {
+    opacity: 1;
+    transform: translateX(-3px) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes outfit-slide-out {
+  0% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-24px) scale(0.96);
+  }
+}
+
+@keyframes outfit-shuffle {
+  0% {
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(0.93) rotate(-2deg);
+  }
+  65% {
+    transform: scale(1.04) rotate(1.5deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.animate-outfit-in {
+  animation: outfit-slide-in 220ms cubic-bezier(0.25, 1, 0.5, 1) forwards;
+}
+
+.animate-outfit-out {
+  animation: outfit-slide-out 200ms ease-in forwards;
+}
+
+.animate-outfit-shuffle {
+  animation: outfit-shuffle 320ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-outfit-in,
+  .animate-outfit-out,
+  .animate-outfit-shuffle {
+    animation: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+}
+
+@keyframes fade-in-soft {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-fade-in {
+  animation: fade-in-soft 320ms ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in { animation: none; }
+}
+
+/* Nút Trang chủ viền sáng xoay kiểu glow-ring-button. */
+@keyframes glow-ring-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.glow-ring-spin {
+  animation: glow-ring-spin 3.6s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .glow-ring-spin { animation: none; }
+}
+
+/* ============================================================================
+   MOBILE-NATIVE BUTTONS & TOUCH EFFECTS (từ ui-ux-pro-max)
+   - Loại bỏ độ trễ 300ms & khung xanh highlight mặc định trên điện thoại
+   ============================================================================ */
+button,
+a,
+[role="button"] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 1. Tactile Squish / Clay Spring: lún nhẹ khi chạm và nảy đàn hồi khi thả */
+.btn-mobile-squish {
+  transition:
+    transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 220ms ease,
+    background-color 180ms ease;
+}
+.btn-mobile-squish:active:not(:disabled) {
+  transform: scale(0.93);
+}
+
+/* 2. Material 3 Expressive Pill: state-layer mờ phủ khi chạm + easing mượt */
+.btn-mobile-pill {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 200ms cubic-bezier(0.2, 0, 0, 1),
+    border-color 180ms ease,
+    background-color 180ms ease;
+}
+.btn-mobile-pill::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+.btn-mobile-pill:active:not(:disabled) {
+  transform: scale(0.96);
+}
+.btn-mobile-pill:active:not(:disabled)::before {
+  opacity: 0.12;
+}
+
+/* 3. Mechanical Press (Bauhaus / Neo-Brutalism): phím bấm cơ học tức thì */
+.btn-mobile-press {
+  box-shadow: 0 3px 0 rgba(28, 26, 23, 0.85);
+  transition: transform 80ms ease, box-shadow 80ms ease;
+}
+.btn-mobile-press:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 0 0 rgba(28, 26, 23, 0.85);
+  transition-duration: 0ms;
+}
+
+/* 4. Glassmorphism Blur Pill: kính mờ nổi trên nền ảnh */
+.btn-mobile-glass {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), background-color 180ms ease;
+}
+.btn-mobile-glass:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+/* 5. Instant Flood Inversion: đảo sắc tức thì khi chạm trên thẻ chọn mobile */
+.btn-mobile-invert {
+  transition: transform 160ms cubic-bezier(0.2, 0, 0, 1), border-color 160ms ease;
+}
+.btn-mobile-invert:active:not(:disabled) {
+  transform: scale(0.97);
+  background-color: #241F1B !important;
+  color: #FAF8F4 !important;
+  transition-duration: 0ms;
+}
+.btn-mobile-invert:active:not(:disabled) * {
+  color: #FAF8F4 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-mobile-squish,
+  .btn-mobile-pill,
+  .btn-mobile-press,
+  .btn-mobile-glass,
+  .btn-mobile-invert {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+
+/* ===== Bản nháp giao diện 20/12: sân khấu phòng thử, kéo rèm, khung tải ===== */
+
+/* Nút công cụ trên ảnh kết quả: tròn, mờ kính, hiện dần khi rê chuột. */
+.stage-tool {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  color: #fff;
+  background: rgba(16, 20, 18, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(10px);
+  transition: background-color 160ms ease, transform 160ms ease;
+}
+.stage-tool:hover { background: rgba(16, 20, 18, 0.8); }
+.stage-tool:active { transform: scale(0.94); }
+.stage-tool.is-on { background: #fff; color: #161b18; }
+.stage-tool:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+/* Lưới hai cột trên điện thoại: nút nhỏ lại để không che bộ đồ. */
+@media (max-width: 639px) {
+  .outfit-gallery .stage-tool { width: 34px; height: 34px; }
+}
+@media (hover: hover) {
+  .stage-tools { opacity: 0; transform: translateX(6px); transition: opacity 200ms ease, transform 200ms ease; }
+  .group:hover .stage-tools, .stage-tools:focus-within { opacity: 1; transform: none; }
+}
+
+/* Khung tải dạng xương: giữ đúng bố cục lưới trong lúc chờ dữ liệu. */
+.skeleton {
+  background: linear-gradient(100deg, rgb(var(--color-ink) / 0.05) 30%, rgb(var(--color-ink) / 0.1) 50%, rgb(var(--color-ink) / 0.05) 70%);
+  background-size: 300% 100%;
+  animation: skeleton-sweep 1.4s ease-in-out infinite;
+}
+@keyframes skeleton-sweep { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+/* Chọn món: dấu chọn bật lên một nhịp. */
+.select-pop { animation: select-pop 280ms cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+@keyframes select-pop { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+/* Thẻ món trong tủ: nút sửa/xoá chỉ hiện khi rê chuột hoặc khi focus (màn cảm ứng luôn hiện). */
+@media (hover: hover) {
+  .garment-actions { opacity: 0; transition: opacity 160ms ease; }
+  .group:hover .garment-actions, .garment-actions:focus-within { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton, .select-pop { animation: none !important; }
+}
+
+/* Giếng ảnh (tủ đồ, bộ đồ): nền vải lanh, không viền; ảnh là thứ người dùng nhìn. */
+.outfit-well, .garment-well {
+  background: radial-gradient(ellipse 80% 70% at 50% 40%, #fbfaf6, #ebe7dd);
+  box-shadow: inset 0 0 0 1px rgba(23, 33, 29, 0.04);
+}
+.dark .outfit-well, .dark .garment-well { background: radial-gradient(ellipse 80% 70% at 50% 40%, #222825, #191d1b); }
+.outfit-well img, .garment-well img { transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1); }
+
+/* Thanh tìm + nhóm đồ của Tủ đồ: dính dưới thanh trên cùng khi cuộn, nền mờ để lưới ảnh trôi bên dưới. */
+.wardrobe-toolbar {
+  background: linear-gradient(rgb(var(--color-canvas) / 0.92), rgb(var(--color-canvas) / 0.82));
+  backdrop-filter: blur(14px);
 }

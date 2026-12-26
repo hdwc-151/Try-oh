@@ -32,7 +32,7 @@ describe('private Supabase image storage', () => {
   it('creates a missing private bucket with size and MIME restrictions', async () => {
     storage.getBucket.mockResolvedValueOnce({ data: null, error: { statusCode: '404', message: 'Bucket not found' } })
     await makeStorage().ensureReady()
-    expect(storage.createBucket).toHaveBeenCalledWith('tryoh-private', {
+    expect(storage.createBucket).toHaveBeenCalledWith('fitsy-private', {
       public: false, fileSizeLimit: 8 * 1024 * 1024,
       allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
     })

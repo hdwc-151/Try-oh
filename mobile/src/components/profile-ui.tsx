@@ -1,31 +1,34 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { ActivityIndicator, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Pressable, View, useWindowDimensions } from 'react-native';
 
 import { AppText } from '@/components/app-text';
-import { TryOhMark } from '@/components/fitsy-mark';
+import { FitsyMark } from '@/components/fitsy-mark';
 import { AppIcon } from '@/components/icon';
 import { PressableScale } from '@/components/pressable-scale';
+import { useCountUp } from '@/hooks/use-count-up';
 import { useAuth } from '@/providers/auth-provider';
 import { protectedImageSource } from '@/services/api-client';
-import { colors, radius, spacing, useBrandColors } from '@/theme';
+import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { SocialPerson } from '@/types/api';
+import { appLocale, t } from '@/i18n';
 
 /** Dấu tích xác minh cho tài khoản KOL/KOC (giống tích xanh trên các mạng xã hội). */
 export function VerifiedBadge({ size = 16 }: { size?: number }) {
   const brand = useBrandColors();
-  return <View accessible accessibilityLabel="Tài khoản KOL/KOC đã xác minh">
+  return <View accessible accessibilityLabel={t('Tài khoản KOL/KOC đã xác minh')}>
     <AppIcon name="verified" size={size} color={brand.accent}/>
   </View>;
 }
 
 export function ProfileAvatar({ path, size }: { path?: string | null; size: number }) {
+  const colors = useColors();
   const { session } = useAuth();
   const source = path ? protectedImageSource(path, session?.access_token, size > 80 ? 320 : 160) : undefined;
   return <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.groupedBackground }}>
     {source
       ? <Image source={source} style={{ width: size, height: size }} contentFit="cover" transition={150}/>
-      : <TryOhMark size={size}/>}
+      : <FitsyMark size={size}/>}
   </View>;
 }
 
@@ -39,11 +42,12 @@ export function PersonName({ person, variant = 'headline' }: { person: Pick<Soci
 
 const compact = (value: number) => value >= 10_000
   ? (value / 1000).toFixed(value >= 100_000 ? 0 : 1).replace('.0', '') + 'K'
-  : value.toLocaleString('vi-VN');
+  : value.toLocaleString(appLocale());
 
-export function ProfileStat({ value, label, onPress }: { value: number; label: string; onPress?: () => void }) {
-  const content = <View style={{ alignItems: 'flex-start', gap: 1 }}>
-    <AppText variant="headline" style={{ fontSize: 18 }}>{compact(value)}</AppText>
+export function ProfileStat({ value, label, onPress, align = 'start' }: { value: number; label: string; onPress?: () => void; align?: 'start' | 'center' }) {
+  const shown = useCountUp(value);
+  const content = <View style={{ alignItems: align === 'center' ? 'center' : 'flex-start', gap: 1 }}>
+    <AppText variant="headline" style={{ fontSize: 18 }}>{compact(shown)}</AppText>
     <AppText variant="subhead" style={{ fontSize: 13 }}>{label}</AppText>
   </View>;
   if (!onPress) return <View accessible accessibilityLabel={`${value} ${label}`}>{content}</View>;
@@ -59,6 +63,7 @@ export function PillButton({ title, onPress, variant = 'solid', loading = false,
   disabled?: boolean;
   compactSize?: boolean;
 }) {
+  const colors = useColors();
   const brand = useBrandColors();
   const solid = variant === 'solid';
   return <PressableScale
@@ -66,10 +71,11 @@ export function PillButton({ title, onPress, variant = 'solid', loading = false,
     accessibilityLabel={title}
     accessibilityState={{ disabled: disabled || loading, busy: loading }}
     disabled={disabled || loading}
+    hitSlop={compactSize ? 6 : undefined}
     onPress={onPress}
     style={{
       minWidth: compactSize ? 92 : 104,
-      minHeight: compactSize ? 34 : 40,
+      minHeight: compactSize ? 36 : 44,
       paddingHorizontal: compactSize ? spacing.md : spacing.lg,
       alignItems: 'center',
       justifyContent: 'center',
@@ -87,6 +93,7 @@ export function PillButton({ title, onPress, variant = 'solid', loading = false,
 
 /** Tab gạch chân như mẫu (Clothes / Outfits). */
 export function UnderlineTabs<T extends string>({ options, value, onChange }: { options: readonly { value: T; label: string }[]; value: T; onChange: (value: T) => void }) {
+  const colors = useColors();
   const brand = useBrandColors();
   return <View accessibilityRole="tablist" style={{ flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.separator }}>
     {options.map((option) => {
@@ -96,7 +103,7 @@ export function UnderlineTabs<T extends string>({ options, value, onChange }: { 
         accessibilityRole="tab"
         accessibilityState={{ selected: active }}
         onPress={() => onChange(option.value)}
-        style={{ flex: 1, alignItems: 'center', paddingVertical: spacing.sm + 4, marginBottom: -1, borderBottomWidth: 2, borderBottomColor: active ? brand.primary : 'transparent' }}>
+        style={{ flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingVertical: spacing.sm, marginBottom: -1, borderBottomWidth: 2, borderBottomColor: active ? brand.primary : 'transparent' }}>
         <AppText variant="body" style={{ fontWeight: active ? '700' : '500', color: active ? colors.label : colors.secondaryLabel }}>{option.label}</AppText>
       </Pressable>;
     })}
@@ -104,23 +111,6 @@ export function UnderlineTabs<T extends string>({ options, value, onChange }: { 
 }
 
 /** Hàng chip lọc cuộn ngang (Tất cả, Áo, Quần…). */
-export function FilterChips<T extends string>({ options, value, onChange }: { options: readonly { value: T; label: string }[]; value: T; onChange: (value: T) => void }) {
-  const brand = useBrandColors();
-  return <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.xs, paddingHorizontal: spacing.md, paddingVertical: spacing.sm + 2 }}>
-    {options.map((option) => {
-      const active = option.value === value;
-      return <Pressable
-        key={option.value}
-        accessibilityRole="button"
-        accessibilityState={{ selected: active }}
-        onPress={() => onChange(option.value)}
-        style={{ paddingHorizontal: spacing.sm + 4, paddingVertical: 6, borderRadius: radius.sm, backgroundColor: active ? brand.primary : 'transparent' }}>
-        <AppText variant="subhead" style={{ fontSize: 13, fontWeight: active ? '700' : '500', color: active ? colors.onBrand : colors.secondaryLabel }}>{option.label}</AppText>
-      </Pressable>;
-    })}
-  </ScrollView>;
-}
-
 export type GridItem = { key: string; path: string; title?: string };
 
 /**
@@ -128,6 +118,7 @@ export type GridItem = { key: string; path: string; title?: string };
  * `fit="cover"` cho ảnh outfit/bài đăng. Chạm để mở trình xem ảnh.
  */
 export function ImageGrid({ items, fit = 'contain', aspectRatio = 1, columns = 3 }: { items: GridItem[]; fit?: 'contain' | 'cover'; aspectRatio?: number; columns?: number }) {
+  const colors = useColors();
   const { session } = useAuth();
   const { width } = useWindowDimensions();
   const gap = 2;
@@ -137,8 +128,8 @@ export function ImageGrid({ items, fit = 'contain', aspectRatio = 1, columns = 3
       key={item.key}
       scaleTo={0.97}
       accessibilityRole="imagebutton"
-      accessibilityLabel={item.title ?? 'Xem ảnh'}
-      onPress={() => router.push({ pathname: '/image-viewer', params: { uri: item.path, title: item.title ?? 'Xem ảnh' } })}
+      accessibilityLabel={item.title ?? t('Xem ảnh')}
+      onPress={() => router.push({ pathname: '/image-viewer', params: { uri: item.path, title: item.title ?? t('Xem ảnh') } })}
       style={{ width: cell, height: Math.round(cell / aspectRatio), backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}>
       <Image
         source={protectedImageSource(item.path, session?.access_token, 320)}
@@ -150,7 +141,8 @@ export function ImageGrid({ items, fit = 'contain', aspectRatio = 1, columns = 3
   </View>;
 }
 
-export function GridEmpty({ icon = 'grid', title, text }: { icon?: 'grid' | 'hanger' | 'sparkles' | 'people'; title: string; text?: string }) {
+export function GridEmpty({ icon = 'grid', title, text }: { icon?: 'grid' | 'hanger' | 'people'; title: string; text?: string }) {
+  const colors = useColors();
   return <View style={{ alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.xxl, paddingHorizontal: spacing.lg }}>
     <AppIcon name={icon} size={30} color={colors.secondaryLabel}/>
     <AppText variant="headline" style={{ marginTop: spacing.xs, textAlign: 'center' }}>{title}</AppText>

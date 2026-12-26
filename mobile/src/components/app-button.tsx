@@ -3,7 +3,8 @@ import { ActivityIndicator, type StyleProp, View, type ViewStyle } from 'react-n
 import { AppText } from '@/components/app-text';
 import { AppIcon, type AppIconName } from '@/components/icon';
 import { PressableScale } from '@/components/pressable-scale';
-import { colors, radius, spacing, useBrandColors } from '@/theme';
+import { haptic } from '@/services/haptics';
+import { radius, spacing, useBrandColors, useColors } from '@/theme';
 
 export function AppButton({
   title,
@@ -13,6 +14,7 @@ export function AppButton({
   disabled = false,
   variant = 'primary',
   icon,
+  compact = false,
   style,
 }: {
   title: string;
@@ -23,8 +25,11 @@ export function AppButton({
   disabled?: boolean;
   variant?: 'primary' | 'secondary' | 'destructive';
   icon?: AppIconName;
+  /** Nút thấp, chữ nhỏ hơn, dùng khi nhiều nút nằm chung một hàng. */
+  compact?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
+  const colors = useColors();
   const brand = useBrandColors();
   const backgroundColor = variant === 'primary' ? brand.primary : variant === 'destructive' ? colors.destructive : colors.surface;
   const textColor = variant === 'primary' || variant === 'destructive' ? colors.onBrand : colors.label;
@@ -35,13 +40,13 @@ export function AppButton({
       accessibilityLabel={title}
       accessibilityState={{ busy: loading, disabled: inactive }}
       disabled={inactive}
-      onPress={onPress}
-      scaleTo={0.97}
+      onPress={onPress ? () => { haptic.light(); onPress(); } : undefined}
+      scaleTo={0.96}
       style={[{
-        minHeight: 52,
+        minHeight: compact ? 44 : 52,
         alignItems: 'center',
         justifyContent: 'center',
-        paddingHorizontal: spacing.md,
+        paddingHorizontal: compact ? spacing.xs : spacing.md,
         backgroundColor,
         borderRadius: radius.full,
         borderCurve: 'continuous',
@@ -54,7 +59,7 @@ export function AppButton({
         {loading
           ? <ActivityIndicator color={textColor as string}/>
           : icon && <AppIcon name={icon} size={20} color={textColor}/>}
-        {(!loading || loadingTitle) && <AppText selectable={false} variant="headline" numberOfLines={1} style={{ color: textColor, flexShrink: 1 }}>{loading && loadingTitle ? loadingTitle : title}</AppText>}
+        {(!loading || loadingTitle) && <AppText selectable={false} variant={compact ? 'subhead' : 'headline'} numberOfLines={1} style={{ color: textColor, flexShrink: 1, ...(compact ? { fontWeight: '700', fontSize: 15 } : null) }}>{loading && loadingTitle ? loadingTitle : title}</AppText>}
       </View>
     </PressableScale>
   );

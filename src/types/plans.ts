@@ -8,6 +8,8 @@ export type PlanEntitlements = {
   livePreviewSessions: number
   livePreviewSeconds: number
   livePreviewFastMode: boolean
+  /** Số món tối đa AI tách từ một ảnh bộ đồ; 0 = gói không có tính năng tách cả bộ. */
+  extractItemsPerPhoto: number
 }
 
 export type SubscriptionPlan = {
@@ -29,12 +31,16 @@ export type PlanStatus = {
 
 export type PlanSnapshot = { plans: SubscriptionPlan[]; current: PlanStatus }
 
+/** Số món tách mỗi ảnh khi máy chủ cũ chưa gửi entitlements.extractItemsPerPhoto. */
+export const LEGACY_EXTRACT_ITEMS_PER_PHOTO = 5
+
 export const FREE_ENTITLEMENTS: PlanEntitlements = {
-  imageCredits: 10,
+  imageCredits: 5,
   wardrobeItems: 20,
   savedOutfits: 10,
-  selectedGarments: 8,
+  selectedGarments: 2,
   livePreviewSessions: 0,
   livePreviewSeconds: 10,
   livePreviewFastMode: false,
+  extractItemsPerPhoto: 0,
 }

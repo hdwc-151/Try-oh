@@ -1,0 +1,28 @@
+{
+  "name": "@hdwc-151/wardrobe-insights",
+  "version": "0.1.1",
+  "type": "module",
+  "description": "Summarize wardrobe usage, categories and colors from account-scoped rows.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
+    "test": "npm run build && node --test test/package-contract.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/VTON-Fitsy/Fitsy.git",
+    "directory": "mobile/src/plugins/wardrobe-insights"
+  },
+  "devDependencies": {
+    "typescript": "~5.6.2"
+  }
+}

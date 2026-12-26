@@ -11,3 +11,8 @@ export function configureSharp(env: NodeJS.ProcessEnv = process.env) {
   const threads = Number(env.SHARP_CONCURRENCY ?? 1)
   sharp.concurrency(Number.isFinite(threads) && threads > 0 ? Math.floor(threads) : 1)
 }
+
+/** Máy chủ không cần sharp vẽ SVG, mà một tệp SVG nhỏ có thể chiếm CPU nhiều phút. Tách riêng vì script đo tải có vẽ SVG. */
+export function blockSvgDecoding() {
+  sharp.block({ operation: ['VipsForeignLoadSvg'] })
+}

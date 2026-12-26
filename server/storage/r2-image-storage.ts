@@ -158,8 +158,8 @@ export class R2ImageStorage implements ImageStorage {
   async delete(key: string): Promise<void> {
     this.assertKey(key)
     await this.client.send(new DeleteObjectCommand({ Bucket: this.options.bucket, Key: key }))
-    // Ảnh thu nhỏ đi theo ảnh gốc; xoá khoá không tồn tại trên R2 vẫn thành công.
-    await Promise.allSettled(thumbnailKeysOf(key).map(thumb => this.client.send(new DeleteObjectCommand({ Bucket: this.options.bucket, Key: thumb }))))
+    // Ảnh thu nhỏ đi theo ảnh gốc; xoá khoá không tồn tại trên R2 vẫn thành công, còn lỗi thì ném ra để hàng dọn ảnh thử lại.
+    await Promise.all(thumbnailKeysOf(key).map(thumb => this.client.send(new DeleteObjectCommand({ Bucket: this.options.bucket, Key: thumb }))))
   }
 
   publicUrl(key: string): string {

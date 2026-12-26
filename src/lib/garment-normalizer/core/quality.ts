@@ -1,4 +1,5 @@
 import type { Config, Status } from '../types'
+import { t } from '../../../i18n'
 
 export interface QualityReport {
   status: Status
@@ -13,16 +14,16 @@ const REJECT_FLAGS = new Set(['cropped', 'tiny_or_huge'])
 const WARN_FLAGS = new Set(['low_res', 'blurry', 'fragmented', 'low_fill'])
 
 export const FLAG_DESCRIPTIONS_VI: Record<string, string> = {
-  cropped: 'Ảnh bị chạm viền khung hình (cắt góc). Vui lòng chụp lại trọn vẹn sản phẩm.',
-  tiny_or_huge: 'Kích thước món đồ quá nhỏ hoặc chiếm toàn bộ ảnh. Vui lòng chụp lại.',
-  low_res: 'Độ phân giải món đồ tương đối thấp (< 300px).',
-  blurry: 'Ảnh có dấu hiệu mờ nhoè hoặc thiếu chi tiết sắc nét.',
-  fragmented: 'Phát hiện nhiều chi tiết rời rạc sau khi tách nền.',
-  low_fill: 'Tỉ lệ phủ diện tích trong hộp bao thấp, có thể tách nền sót hoặc sai.',
-  low_symmetry: 'Độ đối xứng không đạt ngưỡng chuẩn để tự động nắn thẳng.',
-  tilt_too_large: 'Độ nghiêng thực tế lớn hơn 15°, vui lòng chỉnh góc thủ công.',
-  upscaled_limit: 'Đã chạm trần phóng to 2x.',
-  overflow: 'Món đồ vượt quá kích thước khung canvas.',
+  cropped: t('Ảnh bị chạm viền khung hình (cắt góc). Vui lòng chụp lại trọn vẹn sản phẩm.'),
+  tiny_or_huge: t('Kích thước món đồ quá nhỏ hoặc chiếm toàn bộ ảnh. Vui lòng chụp lại.'),
+  low_res: t('Độ phân giải món đồ tương đối thấp (< 300px).'),
+  blurry: t('Ảnh có dấu hiệu mờ nhoè hoặc thiếu chi tiết sắc nét.'),
+  fragmented: t('Phát hiện nhiều chi tiết rời rạc sau khi tách nền.'),
+  low_fill: t('Tỉ lệ phủ diện tích trong hộp bao thấp, có thể tách nền sót hoặc sai.'),
+  low_symmetry: t('Độ đối xứng không đạt ngưỡng chuẩn để tự động nắn thẳng.'),
+  tilt_too_large: t('Độ nghiêng thực tế lớn hơn 15°, vui lòng chỉnh góc thủ công.'),
+  upscaled_limit: t('Đã chạm trần phóng to 2x.'),
+  overflow: t('Món đồ vượt quá kích thước khung canvas.'),
 }
 
 /**
@@ -131,7 +132,6 @@ export function evaluateQuality(
   }
 
   // 4. blurry (WARN): Handcrafted Laplacian variance on interior garment pixels
-  // Convert RGB to grayscale on the fly
   let lapSum = 0
   let lapSqSum = 0
   let lapCount = 0
@@ -192,7 +192,6 @@ export function evaluateQuality(
     flags.push('low_fill')
   }
 
-  // Determine status & rejectReason
   let status: Status = 'OK'
   let rejectReason: string | undefined
 

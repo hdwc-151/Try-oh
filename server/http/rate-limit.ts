@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { isIPv6 } from 'node:net'
 import type { NextFunction, Request, RequestHandler, Response } from 'express'
 import type { PostgresPool } from '../storage/postgres.js'
 
@@ -75,7 +76,24 @@ export const buildRateLimitKey = (namespace: string, identifier: string): string
   return namespace + ':' + digest
 }
 
-const clientAddress = (request: Request): string => request.ip ?? request.socket.remoteAddress ?? 'unknown'
+/**
+ * Một nhà mạng cấp cả dải /64 cho mỗi thuê bao IPv6, nên đếm theo địa chỉ đầy đủ thì đổi địa chỉ là thoát
+ * giới hạn. IPv4 viết dạng ::ffff:a.b.c.d vẫn đếm theo đúng địa chỉ IPv4.
+ */
+export const networkAddress = (address: string): string => {
+  const plain = address.split('%')[0] ?? address
+  if (!isIPv6(plain)) return address
+  const [head = '', tail] = new URL(`http://[${plain}]`).hostname.slice(1, -1).split('::')
+  const start = head ? head.split(':') : []
+  const end = tail ? tail.split(':') : []
+  const groups = tail === undefined ? start : [...start, ...Array<string>(8 - start.length - end.length).fill('0'), ...end]
+  if (groups[5] === 'ffff' && groups.slice(0, 5).every(group => group === '0')) {
+    return groups.slice(6).flatMap(group => { const value = parseInt(group, 16); return [value >> 8, value & 255] }).join('.')
+  }
+  return `${groups.slice(0, 4).join(':')}::/64`
+}
+
+const clientAddress = (request: Request): string => networkAddress(request.ip ?? request.socket.remoteAddress ?? 'unknown')
 
 const setRateLimitHeaders = (response: Response, limit: number, remaining: number, resetAt: number, now: number) => {
   const resetSeconds = Math.max(1, Math.ceil((resetAt - now) / 1000))

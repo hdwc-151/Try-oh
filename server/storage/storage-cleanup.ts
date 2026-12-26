@@ -54,7 +54,7 @@ export class PostgresStorageCleanup implements StorageCleanup {
     if (!unique.length) return
     await this.pool.query(
       `INSERT INTO storage_cleanup_queue(image_key, reason) SELECT unnest($1::text[]), $2
-       ON CONFLICT (image_key) DO UPDATE SET next_attempt_at = now()`, [unique, reason])
+       ON CONFLICT (image_key) DO UPDATE SET next_attempt_at = now(), attempts = 0`, [unique, reason])
     void this.runOnce().catch(error => console.error('[storage.cleanup]', toError(error)))
   }
 
@@ -82,7 +82,7 @@ export class PostgresStorageCleanup implements StorageCleanup {
       `WITH expired AS (DELETE FROM temporary_images WHERE expires_at <= now() RETURNING image_key)
        INSERT INTO storage_cleanup_queue(image_key, reason) SELECT image_key, 'temporary_expired' FROM expired
        ON CONFLICT (image_key) DO NOTHING`)
-    const claimed = await this.pool.query<{ image_key: string }>(
+    const claimed = await this.pool.query<{ image_key: string; attempts: number }>(
       `UPDATE storage_cleanup_queue
        SET attempts = attempts + 1,
            next_attempt_at = now() + make_interval(mins => least(1440, power(2, attempts)::int))
@@ -92,8 +92,8 @@ export class PostgresStorageCleanup implements StorageCleanup {
          ORDER BY next_attempt_at LIMIT ${BATCH_SIZE}
          FOR UPDATE SKIP LOCKED
        )
-       RETURNING image_key`)
-    for (const { image_key: key } of claimed.rows) {
+       RETURNING image_key, attempts`)
+    for (const { image_key: key, attempts } of claimed.rows) {
       try {
         if (await this.isReferenced(key)) {
           await this.pool.query('DELETE FROM storage_cleanup_queue WHERE image_key = $1', [key])
@@ -103,6 +103,7 @@ export class PostgresStorageCleanup implements StorageCleanup {
         await this.pool.query('DELETE FROM storage_cleanup_queue WHERE image_key = $1', [key])
       } catch (error) {
         await this.pool.query('UPDATE storage_cleanup_queue SET last_error = $2 WHERE image_key = $1', [key, toError(error)])
+        if (Number(attempts) >= MAX_ATTEMPTS) console.error(`[storage.cleanup] Gave up deleting ${key} after ${MAX_ATTEMPTS} attempts:`, toError(error))
       }
     }
   }
@@ -114,9 +115,12 @@ export class PostgresStorageCleanup implements StorageCleanup {
            OR EXISTS (SELECT 1 FROM person_images WHERE image_key = $1)
            OR EXISTS (SELECT 1 FROM try_on_images WHERE image_key = $1)
            OR EXISTS (SELECT 1 FROM saved_outfits WHERE front_image_key = $1 OR back_image_key = $1)
+           OR EXISTS (SELECT 1 FROM person_image_history WHERE image_key = $1
+                      OR results @> jsonb_build_array(jsonb_build_object('imageKey', $1::text)))
            OR EXISTS (SELECT 1 FROM temporary_images WHERE image_key = $1 AND expires_at > now())
            OR EXISTS (SELECT 1 FROM social_profiles WHERE avatar = ANY($2::text[]))
            OR EXISTS (SELECT 1 FROM social_posts WHERE image_urls && $2::text[])
+           OR EXISTS (SELECT 1 FROM koc_posts WHERE image_urls && $2::text[])
            OR EXISTS (SELECT 1 FROM social_poll_options WHERE image_url = ANY($2::text[])) AS used`, [key, urls])
     return Boolean(result.rows[0]?.used)
   }

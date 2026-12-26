@@ -66,6 +66,22 @@ it('uses one paid session when confirmation is clicked twice', async () => {
   expect(livePreviewApi.start).toHaveBeenCalledWith({ source: 'wardrobe', garmentId: 'garment', speed: 'standard' })
 })
 
+it('separates the item being tried from the ones already in the outfit', async () => {
+  const item = (id: string, name: string, category: 'tops' | 'onepiece' | 'shoes') => ({
+    id, name, category, frontOriginalUrl: `/${id}.webp`, frontProcessedUrl: `/${id}.webp`, backOriginalUrl: null, backProcessedUrl: null, createdAt: '2026-11-18',
+  })
+  const store = useFittingRoomStore.getState()
+  store.setGarments([item('shoes', 'Giày đen', 'shoes'), item('dress', 'Váy đỏ', 'onepiece')])
+  useFittingRoomStore.setState((state) => ({ outfit: { ...state.outfit, onepiece: 'dress' } }))
+  render(<LivePreviewModal open onClose={noop} onOpenPlans={noop} />)
+
+  expect(await screen.findByText('Sẽ thử: Váy đỏ')).toBeInTheDocument()
+  expect(screen.getAllByRole('radio')[0]).toHaveAccessibleName('Váy đỏ')
+  fireEvent.click(screen.getByRole('radio', { name: 'Giày đen' }))
+  expect(screen.getByText('Sẽ thử: Giày đen')).toBeInTheDocument()
+  expect(screen.getByRole('radio', { name: 'Váy đỏ' })).not.toBeChecked()
+})
+
 it('stops a stream granted after the dialog was closed', async () => {
   let grant!: (camera: MediaStream) => void
   getUserMedia.mockReturnValueOnce(new Promise(resolve => { grant = resolve }))

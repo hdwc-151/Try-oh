@@ -1,30 +1,42 @@
 import { Image } from 'expo-image';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { GestureDetector, usePanGesture, useTapGesture, useSimultaneousGestures } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { AppIcon } from '@/components/icon';
+import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
+import { HeaderInsetView } from '@/components/header-inset-view';
+import { SegmentedControl } from '@/components/segmented-control';
 import { useAuth } from '@/providers/auth-provider';
 import { protectedImageSource } from '@/services/api-client';
 import { haptic } from '@/services/haptics';
-import { colors, radius, spacing, useBrandColors } from '@/theme';
+import { radius, spacing, useBrandColors, useColors } from '@/theme';
+import { t } from '@/i18n';
 
 const clamp01 = (value: number) => {
   'worklet';
   return Math.min(Math.max(value, 0), 1);
 };
 
-/** So sánh ảnh gốc và outfit mới: kéo thanh dọc sang trái/phải, hoặc chạm vào một điểm để nhảy tới đó. */
+type Angle = 'front' | 'back';
+
+/**
+ * Màn xem outfit vừa tạo (mở khi bấm vào ảnh ở phòng thử):
+ * góc trước so sánh ảnh gốc và outfit mới (kéo thanh dọc hoặc chạm vào một điểm), góc sau xem riêng,
+ * kèm nút chia sẻ ảnh của góc đang xem.
+ */
 export default function CompareRoute() {
+  const colors = useColors();
   const brand = useBrandColors();
   const { session } = useAuth();
-  const params = useLocalSearchParams<{ before?: string; after?: string }>();
+  const params = useLocalSearchParams<{ before?: string; after?: string; back?: string; angle?: string }>();
   const before = typeof params.before === 'string' ? params.before : '';
   const after = typeof params.after === 'string' ? params.after : '';
+  const back = typeof params.back === 'string' ? params.back : '';
+  const [angle, setAngle] = useState<Angle>(params.angle === 'back' && back ? 'back' : 'front');
   const [frame, setFrame] = useState({ width: 0, height: 0 });
   const width = useSharedValue(0);
   const position = useSharedValue(0.5);
@@ -59,13 +71,21 @@ export default function CompareRoute() {
     transition={150}
   />;
 
+  const shareUri = angle === 'back' ? back : after;
+  const comparing = angle === 'front' && Boolean(before && after);
+
   return <>
-    <Stack.Screen options={{ title: 'Trước / Sau' }}/>
-    <View style={{ flex: 1, backgroundColor: colors.background, padding: spacing.md, gap: spacing.md }}>
-      {before && after
+    <Stack.Screen options={{ title: t('Xem outfit') }}/>
+    <HeaderInsetView style={{ flex: 1, backgroundColor: colors.background, padding: spacing.md, gap: spacing.md }}>
+      {back ? <SegmentedControl
+        stretch
+        options={[{ value: 'front', label: before ? t('Trước / Sau') : t('Góc trước') }, { value: 'back', label: t('Góc sau') }]}
+        value={angle}
+        onChange={setAngle}/> : null}
+      {comparing
         ? <GestureDetector gesture={gesture}>
             <View
-              accessibilityLabel="So sánh ảnh trước và sau. Kéo sang trái hoặc phải."
+              accessibilityLabel={t('So sánh ảnh trước và sau. Kéo sang trái hoặc phải.')}
               style={{ flex: 1, borderRadius: radius.xl, overflow: 'hidden', backgroundColor: colors.groupedBackground }}
               onLayout={(event) => {
                 const layout = event.nativeEvent.layout;
@@ -83,21 +103,31 @@ export default function CompareRoute() {
                     <AppText style={{ color: colors.onBrand, fontWeight: '800', fontSize: 16 }}>‹›</AppText>
                   </View>
                 </Animated.View>
-                <Label text="Trước" side="left"/>
-                <Label text="Sau" side="right"/>
+                <Label text={t('Trước')} side="left"/>
+                <Label text={t('Trước / Sau').split(' / ')[1] ?? ''} side="right"/>
               </>}
             </View>
           </GestureDetector>
-        : <AppText variant="subhead" style={{ textAlign: 'center' }}>Chưa có đủ hai ảnh để so sánh.</AppText>}
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs }}>
-        <AppIcon name="sparkles" size={14} color={brand.accent}/>
-        <AppText variant="caption">Kéo thanh giữa hoặc chạm vào ảnh để so sánh</AppText>
-      </View>
-    </View>
+        : shareUri
+          ? <Image
+              source={protectedImageSource(shareUri, session?.access_token)}
+              accessibilityLabel={angle === 'back' ? t('Outfit · góc sau') : t('Outfit · góc trước')}
+              style={{ flex: 1, borderRadius: radius.xl, backgroundColor: colors.groupedBackground }}
+              contentFit="contain"
+              transition={150}/>
+          : <AppText variant="subhead" style={{ textAlign: 'center' }}>{t('Chưa có ảnh outfit.')}</AppText>}
+      {comparing && <AppText variant="caption" style={{ textAlign: 'center' }}>{t('Kéo thanh giữa hoặc chạm vào ảnh để so sánh')}</AppText>}
+      {shareUri ? <AppButton
+        title={t('Chia sẻ')}
+        icon="link"
+        variant="secondary"
+        onPress={() => router.push({ pathname: '/share-card', params: { uri: shareUri } })}/> : null}
+    </HeaderInsetView>
   </>;
 }
 
 function Label({ text, side }: { text: string; side: 'left' | 'right' }) {
+  const colors = useColors();
   return <View pointerEvents="none" style={{ position: 'absolute', top: spacing.sm, [side]: spacing.sm, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.full, backgroundColor: 'rgba(20, 26, 60, 0.7)' }}>
     <AppText variant="caption" style={{ color: colors.onBrand, fontWeight: '700' }}>{text}</AppText>
   </View>;

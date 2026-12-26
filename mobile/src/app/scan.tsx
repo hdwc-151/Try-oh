@@ -6,17 +6,20 @@ import { ActivityIndicator, Linking, View } from 'react-native';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
+import { HeaderInsetView } from '@/components/header-inset-view';
 import { AppIcon } from '@/components/icon';
 import { QrCode } from '@/components/qr-code';
 import { SegmentedControl } from '@/components/segmented-control';
 import { ApiError, apiRequest, webBaseUrl } from '@/services/api-client';
 import { haptic } from '@/services/haptics';
-import { colors, radius, spacing, useBrandColors } from '@/theme';
+import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { SocialPerson, SocialSnapshot } from '@/types/api';
+import { usernameHandle } from '../../../src/shared/social/username';
+import { t } from '@/i18n';
 
 type Mode = 'scan' | 'mine';
 
-/** Mã QR của Try-oh là liên kết `.../ban-be?invite=<mã>`; chấp nhận cả mã trần. */
+/** Mã QR của Fitsy là liên kết `.../ban-be?invite=<mã>`; chấp nhận cả mã trần. */
 function inviteCodeFromQr(data: string): string | null {
   const value = data.trim();
   try {
@@ -30,6 +33,7 @@ function inviteCodeFromQr(data: string): string | null {
 
 /** Quét mã QR của bạn bè để mở trang cá nhân và gửi lời mời kèm mã; hoặc đưa mã của mình cho bạn quét. */
 export default function ScanRoute() {
+  const colors = useColors();
   const brand = useBrandColors();
   const [permission, requestPermission] = useCameraPermissions();
   const [mode, setMode] = useState<Mode>('scan');
@@ -46,12 +50,12 @@ export default function ScanRoute() {
     handling.current = true;
     const code = inviteCodeFromQr(data);
     if (!code) {
-      setError('Đây không phải mã QR kết bạn của Try-oh.');
+      setError(t('Đây không phải mã QR kết bạn của Fitsy.'));
       setTimeout(() => { handling.current = false; }, 2000);
       return;
     }
     if (code === inviteCode) {
-      setError('Đây là mã QR của chính bạn.');
+      setError(t('Đây là mã QR của chính bạn.'));
       setTimeout(() => { handling.current = false; }, 2000);
       return;
     }
@@ -62,7 +66,7 @@ export default function ScanRoute() {
       const person = await apiRequest<SocialPerson>('/api/social/invite?code=' + encodeURIComponent(code));
       router.replace({ pathname: '/user/[id]', params: { id: person.id, invite: code } });
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : 'Không mở được mã QR này. Thử lại.');
+      setError(cause instanceof ApiError ? cause.message : t('Không mở được mã QR này. Thử lại.'));
       setTimeout(() => { handling.current = false; }, 2000);
     } finally {
       setResolving(false);
@@ -70,15 +74,15 @@ export default function ScanRoute() {
   };
 
   return <>
-    <Stack.Screen options={{ title: 'Mã QR kết bạn' }}/>
-    <View style={{ flex: 1, backgroundColor: colors.background, padding: spacing.md, gap: spacing.md }}>
+    <Stack.Screen options={{ title: t('Mã QR kết bạn') }}/>
+    <HeaderInsetView style={{ flex: 1, backgroundColor: colors.background, padding: spacing.md, gap: spacing.md }}>
       <SegmentedControl
         stretch
         value={mode}
         onChange={(next) => { setMode(next); setError(null); handling.current = false; }}
         options={[
-          { value: 'scan', label: 'Quét mã', icon: 'camera' },
-          { value: 'mine', label: 'Mã của tôi', icon: 'qr' },
+          { value: 'scan', label: t('Quét mã'), icon: 'camera' },
+          { value: 'mine', label: t('Mã của tôi'), icon: 'qr' },
         ]}/>
 
       {mode === 'mine'
@@ -88,19 +92,19 @@ export default function ScanRoute() {
                   <QrCode value={myLink} size={240}/>
                 </View>
               : <ActivityIndicator color={brand.primary as string}/>}
-            <AppText variant="headline">@{social.data?.me.username ?? ''}</AppText>
-            <AppText variant="subhead" style={{ textAlign: 'center' }}>Bạn bè mở Try-oh, vào Khám phá và quét mã này để gửi lời mời kết bạn.</AppText>
+            <AppText variant="headline">{social.data ? usernameHandle(social.data.me.username) ?? social.data.me.name : ''}</AppText>
+            <AppText variant="subhead" style={{ textAlign: 'center' }}>{t('Bạn bè mở Fitsy, vào Khám phá và quét mã này để gửi lời mời kết bạn.')}</AppText>
           </View>
         : !permission
           ? <ActivityIndicator style={{ flex: 1 }} color={brand.primary as string}/>
           : !permission.granted
             ? <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, paddingHorizontal: spacing.lg }}>
                 <AppIcon name="camera" size={36} color={colors.secondaryLabel}/>
-                <AppText variant="headline" style={{ textAlign: 'center' }}>Cho phép dùng camera để quét mã</AppText>
-                <AppText variant="subhead" style={{ textAlign: 'center' }}>Try-oh chỉ dùng camera để đọc mã QR, không lưu hình ảnh.</AppText>
+                <AppText variant="headline" style={{ textAlign: 'center' }}>{t('Cho phép dùng camera để quét mã')}</AppText>
+                <AppText variant="subhead" style={{ textAlign: 'center' }}>{t('Fitsy chỉ dùng camera để đọc mã QR, không lưu hình ảnh.')}</AppText>
                 {permission.canAskAgain
-                  ? <AppButton title="Cho phép camera" onPress={() => void requestPermission()}/>
-                  : <AppButton title="Mở Cài đặt" variant="secondary" onPress={() => void Linking.openSettings()}/>}
+                  ? <AppButton title={t('Cho phép camera')} onPress={() => void requestPermission()}/>
+                  : <AppButton title={t('Mở Cài đặt')} variant="secondary" onPress={() => void Linking.openSettings()}/>}
               </View>
             : <View style={{ flex: 1, gap: spacing.md }}>
                 <View style={{ flex: 1, borderRadius: radius.xl, overflow: 'hidden', backgroundColor: '#000' }}>
@@ -117,9 +121,9 @@ export default function ScanRoute() {
                   </View>}
                 </View>
                 <AppText variant="subhead" style={{ textAlign: 'center', color: error ? colors.destructive : colors.secondaryLabel }}>
-                  {error ?? 'Đưa mã QR của bạn bè vào khung để mở trang cá nhân của họ.'}
+                  {error ?? t('Đưa mã QR của bạn bè vào khung để mở trang cá nhân của họ.')}
                 </AppText>
               </View>}
-    </View>
+    </HeaderInsetView>
   </>;
 }

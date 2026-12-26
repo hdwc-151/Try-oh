@@ -1,12 +1,16 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Modal as NativeModal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Image, type ImageProps } from 'expo-image';
+import { createContext, use, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { KeyboardAvoidingView, Modal as NativeModal, Pressable, ScrollView, View, useWindowDimensions, type HostInstance } from 'react-native';
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { AppText } from '@/components/app-text';
-import { colors, radius, spacing } from '@/theme';
+import { GuideScope } from '@/components/guide/guide-target';
+import { radius, spacing, useColors } from '@/theme';
+import { t } from '@/i18n';
+import type { Rect } from '@/utils/measure-rect';
 
 const OPEN_MS = 320;
 const CLOSE_MS = 220;
@@ -14,19 +18,57 @@ const CLOSE_MS = 220;
 const DISMISS_RATIO = 0.25;
 const DISMISS_VELOCITY = 900;
 
+/** Ảnh phóng ra từ thẻ vừa chạm tới chỗ của `HeroAnchor` trong tấm trượt, đóng lại thì thu về thẻ. */
+export type SheetHero = { source: ImageProps['source']; from: Rect; /** Tỉ lệ ngang/dọc của ảnh. */ aspect: number };
+
+type HeroState = { sheet: RefObject<HostInstance | null>; anchor: SharedValue<Rect | null>; scrollY: SharedValue<number>; progress: SharedValue<number>; active: boolean };
+const HeroContext = createContext<HeroState | null>(null);
+
+/**
+ * Bọc ảnh thật trong tấm trượt: ẩn trong lúc ảnh bay đang chạy, rồi hiện đúng chỗ ảnh bay vừa đáp.
+ * Nội dung bọc có thêm phần dưới ảnh (chấm chỉ góc...) thì truyền `image` để chỉ tính phần ảnh ở trên.
+ */
+export function HeroAnchor({ image, children }: { image?: { aspect: number; maxHeight: number }; children: ReactNode }) {
+  const hero = use(HeroContext);
+  const ref = useRef<HostInstance>(null);
+  const progress = hero?.progress;
+  const anchor = hero?.anchor;
+  const active = Boolean(hero?.active);
+  const style = useAnimatedStyle(() => ({ opacity: active && anchor?.get() && (progress?.get() ?? 1) < 1 ? 0 : 1 }));
+  return <Animated.View style={style}>
+    <View
+      ref={ref}
+      collapsable={false}
+      onLayout={() => {
+        const sheet = hero?.sheet.current;
+        if (!sheet) return;
+        ref.current?.measureLayout(sheet, (x, y, width, height) => hero.anchor.set({
+          x,
+          y: y + hero.scrollY.get(),
+          width,
+          height: image ? Math.min(height, width / image.aspect, image.maxHeight) : height,
+        }));
+      }}>
+      {children}
+    </View>
+  </Animated.View>;
+}
+
 /**
  * Tấm trượt từ dưới lên: nền tối mờ dần (không trượt theo), tấm trượt lên mượt và
  * có thể kéo thanh nắm xuống để đóng. Khi `visible` chuyển false, tấm trượt chạy
  * hiệu ứng đóng rồi mới gỡ khỏi màn và gọi `onClosed`.
  */
-export function BottomSheet({ visible, title, onClose, onClosed, children, dismissable = true }: {
+export function BottomSheet({ visible, title, onClose, onClosed, children, dismissable = true, hero = null }: {
   visible: boolean;
   title: string;
   onClose: () => void;
   onClosed?: () => void;
   children: ReactNode;
   dismissable?: boolean;
+  hero?: SheetHero | null;
 }) {
+  const colors = useColors();
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
@@ -36,6 +78,11 @@ export function BottomSheet({ visible, title, onClose, onClosed, children, dismi
   const progress = useSharedValue(0);
   const drag = useSharedValue(0);
   const sheetHeight = useSharedValue(windowHeight);
+  const rootHeight = useSharedValue(windowHeight);
+  const anchor = useSharedValue<Rect | null>(null);
+  const scrollY = useSharedValue(0);
+  const sheetRef = useRef<HostInstance>(null);
+  const heroActive = Boolean(hero) && !reduceMotion;
   const canDismiss = useSharedValue(dismissable);
   useEffect(() => { canDismiss.set(dismissable); }, [dismissable, canDismiss]);
 
@@ -83,11 +130,13 @@ export function BottomSheet({ visible, title, onClose, onClosed, children, dismi
   return (
     <Modal visible={mounted} onRequestClose={requestClose}>
       <GestureHandlerRootView style={{ flex: 1 }}>
-        <KeyboardAvoidingView behavior="padding" style={{ flex: 1, justifyContent: 'flex-end' }}>
+        <GuideScope>
+        <KeyboardAvoidingView behavior="padding" onLayout={(event) => rootHeight.set(event.nativeEvent.layout.height)} style={{ flex: 1, justifyContent: 'flex-end' }}>
           <Animated.View style={[{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(20, 26, 60, 0.45)' }, backdropStyle]}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Đóng" onPress={requestClose} style={{ flex: 1 }}/>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('Đóng')} onPress={requestClose} style={{ flex: 1 }}/>
           </Animated.View>
           <Animated.View
+            ref={sheetRef}
             accessibilityViewIsModal
             onLayout={(event) => sheetHeight.set(event.nativeEvent.layout.height)}
             style={[{ maxHeight: '90%', borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.background, paddingBottom: insets.bottom + spacing.md, boxShadow: '0 -8px 30px rgba(20, 26, 60, 0.12)' }, sheetStyle]}>
@@ -99,14 +148,50 @@ export function BottomSheet({ visible, title, onClose, onClosed, children, dismi
                 <AppText accessibilityRole="header" variant="headline" style={{ fontSize: 19, paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.sm }}>{title}</AppText>
               </View>
             </GestureDetector>
-            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.sm, gap: spacing.md }}>
-              {children}
+            <ScrollView keyboardShouldPersistTaps="handled" scrollEventThrottle={16} onScroll={(event) => scrollY.set(event.nativeEvent.contentOffset.y)} contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.sm, gap: spacing.md }}>
+              <HeroContext value={{ sheet: sheetRef, anchor, scrollY, progress, active: heroActive }}>{children}</HeroContext>
             </ScrollView>
           </Animated.View>
+          {hero && heroActive && <HeroFlight hero={hero} anchor={anchor} progress={progress} drag={drag} scrollY={scrollY} sheetHeight={sheetHeight} rootHeight={rootHeight}/>}
         </KeyboardAvoidingView>
+        </GuideScope>
       </GestureHandlerRootView>
     </Modal>
   );
+}
+
+function HeroFlight({ hero, anchor, progress, drag, scrollY, sheetHeight, rootHeight }: {
+  hero: SheetHero;
+  anchor: SharedValue<Rect | null>;
+  progress: SharedValue<number>;
+  drag: SharedValue<number>;
+  scrollY: SharedValue<number>;
+  sheetHeight: SharedValue<number>;
+  rootHeight: SharedValue<number>;
+}) {
+  const { from, aspect } = hero;
+  const fromWidth = Math.min(from.width, from.height * aspect);
+  const style = useAnimatedStyle(() => {
+    const p = progress.get();
+    const to = anchor.get();
+    if (!to || p <= 0 || p >= 1) return { opacity: 0 };
+    const toWidth = Math.min(to.width, to.height * aspect);
+    // Đích tính theo vị trí nghỉ của tấm trượt, không theo tấm đang chạy, để đường bay đi thẳng.
+    const toX = to.x + to.width / 2;
+    const toY = rootHeight.get() - sheetHeight.get() + drag.get() + to.y - scrollY.get() + to.height / 2;
+    const width = fromWidth + (toWidth - fromWidth) * p;
+    const x = from.x + from.width / 2 + (toX - from.x - from.width / 2) * p;
+    const y = from.y + from.height / 2 + (toY - from.y - from.height / 2) * p;
+    return {
+      opacity: 1,
+      width: toWidth,
+      height: toWidth / aspect,
+      transform: [{ translateX: x - toWidth / 2 }, { translateY: y - toWidth / aspect / 2 }, { scale: width / toWidth }],
+    };
+  });
+  return <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, borderRadius: radius.lg, overflow: 'hidden' }, style]}>
+    <Image source={hero.source} style={{ flex: 1 }} contentFit="contain" transition={0}/>
+  </Animated.View>;
 }
 
 function Modal({ visible, onRequestClose, children }: { visible: boolean; onRequestClose: () => void; children: ReactNode }) {

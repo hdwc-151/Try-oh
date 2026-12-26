@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg'
 import type { PostgresPool } from '../storage/postgres.js'
 import type { BillingRepository } from './billing-repository.js'
+import { nextExpiry } from './plan-time.js'
 import type { CreatePaymentOrder, PaymentOrder, PaymentProvider, PaymentStatus } from './types.js'
 
 type Row = {
@@ -102,8 +103,7 @@ export class PostgresBillingRepository implements BillingRepository {
       }
       const profile = await client.query<{ subscription_plan: string; subscription_expires_at: Date | string | null }>('SELECT subscription_plan,subscription_expires_at FROM profiles WHERE id=$1 FOR UPDATE', [row.user_id])
       const currentExpiry = profile.rows[0]?.subscription_expires_at ? new Date(profile.rows[0].subscription_expires_at) : null
-      const startsAt = currentExpiry && currentExpiry.getTime() > Date.now() ? currentExpiry : new Date()
-      const expiresAt = new Date(startsAt.getTime() + 30 * 24 * 60 * 60 * 1000)
+      const expiresAt = nextExpiry(profile.rows[0]?.subscription_plan, currentExpiry, row.plan_id)
       const granted = await client.query<{ credit_balance: number }>('UPDATE profiles SET subscription_plan=$2,credit_balance=least(1000000,credit_balance+$3),subscription_expires_at=$4 WHERE id=$1 RETURNING credit_balance', [row.user_id, row.plan_id, imageCredits, expiresAt])
       const balanceAfter = granted.rows[0]?.credit_balance
       if (balanceAfter === undefined) throw new Error('Không tìm thấy hồ sơ nhận quyền lợi thanh toán.')

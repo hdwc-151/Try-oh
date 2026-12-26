@@ -58,13 +58,24 @@ export class AsyncSemaphore {
   }
 }
 
-const parsedLimit = Number(process.env.AI_MAX_CONCURRENCY ?? 1)
-const parsedMaxWaiting = Number(process.env.AI_MAX_WAITING_REQUESTS ?? 8)
-const parsedWaitTimeout = Number(process.env.AI_QUEUE_TIMEOUT_MS ?? 30_000)
-export const aiImageSemaphore = new AsyncSemaphore(
-  Number.isInteger(parsedLimit) && parsedLimit > 0 ? parsedLimit : 1,
-  {
-    maxWaiting: Number.isInteger(parsedMaxWaiting) && parsedMaxWaiting >= 0 ? parsedMaxWaiting : 8,
-    waitTimeoutMs: Number.isInteger(parsedWaitTimeout) && parsedWaitTimeout > 0 ? parsedWaitTimeout : 30_000,
-  },
-)
+const readInt = (name: string, fallback: number, min: number) => {
+  const raw = process.env[name]
+  const value = raw === undefined || raw.trim() === '' ? Number.NaN : Number(raw)
+  return Number.isInteger(value) && value >= min ? value : fallback
+}
+
+// Mỗi luồng tạo ảnh một hàng đợi riêng để luồng đông/chậm không chiếm chỗ của luồng khác (vd. tách ảnh
+// outfit nhiều món hoặc model Vilao chậm không làm thử đồ phải chờ). Chưa đặt biến riêng thì dùng
+// AI_MAX_CONCURRENCY như trước. Số chờ và thời gian chờ áp dụng cho từng hàng.
+const sharedLimit = readInt('AI_MAX_CONCURRENCY', 1, 1)
+const queueOptions = () => ({
+  maxWaiting: readInt('AI_MAX_WAITING_REQUESTS', 8, 0),
+  waitTimeoutMs: readInt('AI_QUEUE_TIMEOUT_MS', 30_000, 1),
+})
+
+/** Tạo ảnh thử đồ. */
+export const tryOnSemaphore = new AsyncSemaphore(readInt('AI_TRYON_CONCURRENCY', sharedLimit, 1), queueOptions())
+/** Ảnh sản phẩm ở luồng "Thêm 1 món". */
+export const singleItemSemaphore = new AsyncSemaphore(readInt('AI_SINGLE_ITEM_CONCURRENCY', sharedLimit, 1), queueOptions())
+/** Ảnh sản phẩm khi tách nhiều món từ ảnh outfit. */
+export const outfitItemsSemaphore = new AsyncSemaphore(readInt('AI_OUTFIT_ITEMS_CONCURRENCY', sharedLimit, 1), queueOptions())

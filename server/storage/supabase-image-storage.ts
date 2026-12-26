@@ -19,7 +19,7 @@ export class SupabaseImageStorage implements ImageStorage {
 
   constructor(options: SupabaseImageStorageOptions) {
     if (!options.url || !options.secretKey) throw new Error('Supabase Storage requires a server URL and secret key.')
-    this.bucket = options.bucket ?? 'tryoh-private'
+    this.bucket = options.bucket ?? 'fitsy-private'
     this.prefix = options.prefix ?? 'production'
     if (!/^[a-z0-9][a-z0-9-]{2,62}$/.test(this.bucket)) throw new Error('Invalid Supabase Storage bucket name.')
     if (!/^[a-zA-Z0-9_-]{1,64}$/.test(this.prefix)) throw new Error('Invalid Supabase Storage prefix.')

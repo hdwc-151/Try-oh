@@ -8,7 +8,7 @@ import { createTestDatabase } from '../__tests__/pglite-pool.js'
 
 describe('durable generation receipts', () => {
   it('keeps pending claims and completed responses across SQLite restarts', async () => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'tryoh-receipts-'))
+    const dir = mkdtempSync(path.join(tmpdir(), 'fitsy-receipts-'))
     let store = new SqliteGenerationRequestStore(path.join(dir, 'test.sqlite'))
     try {
       expect(await store.claim('user-a', 'request-0001', 'hash-a')).toEqual({ claimed: true })
@@ -32,7 +32,7 @@ describe('durable generation receipts', () => {
     const db = await createTestDatabase()
     try {
       const userId = 'f183b9ed-2354-4e5d-80d3-b493c6f13cda'
-      await db.createUser(userId, 'tryoh@example.com')
+      await db.createUser(userId, 'fitsy-smoke@example.com')
       const first = new PostgresGenerationRequestStore(db.pool)
       const second = new PostgresGenerationRequestStore(db.pool)
       const claims = await Promise.all([first.claim(userId, 'request-0001', 'hash'), second.claim(userId, 'request-0001', 'hash')])

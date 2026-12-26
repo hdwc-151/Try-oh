@@ -4,7 +4,7 @@ Chuẩn hóa ảnh tham chiếu thành WebP trước khi gửi sang dịch vụ 
 
 ## Dùng trong máy chủ Node.js
 
-Cài bằng `npm install ./hdwc-151-reference-image-encoder-0.1.0.tgz` trên Node.js 24 trở lên. npm cài `sharp` cho hệ điều hành đang dùng. Tạo một bộ mã hóa dùng lại trong vòng đời dịch vụ, sau đó truyền dữ liệu ảnh mà máy chủ đã cho phép người dùng đọc.
+Cài bằng `npm install ./hdwc-151-reference-image-encoder-0.1.1.tgz` trên Node.js 24 trở lên. npm cài `sharp` cho hệ điều hành đang dùng. Tạo một bộ mã hóa dùng lại trong vòng đời dịch vụ, sau đó truyền dữ liệu ảnh mà máy chủ đã cho phép người dùng đọc.
 
 ~~~js
 import { ReferenceImageEncoder } from '@hdwc-151/reference-image-encoder'
@@ -18,6 +18,4 @@ Bộ mã hóa tự xoay theo thông tin EXIF, giữ tỷ lệ, giới hạn cạ
 
 ## Tạo gói
 
-Tại thư mục chứa tệp này, chạy `npm install`, `npm test` và `npm pack`. Trong bản sao đầy đủ của Try-oh đã chạy `npm ci` ở thư mục gốc, có thể bỏ bước cài đặt riêng. Bộ kiểm thử dùng ảnh tổng hợp trên CPU.
-
-Mã xử lý ảnh được bổ sung trong [Try-oh, commit 6a5e0ae](https://github.com/hdwc-151/Try-oh/commit/6a5e0ae).
+Tại thư mục chứa tệp này, chạy `npm install`, `npm test` và `npm pack`. Có thể dùng các thư viện đã cài từ thư mục gốc của Fitsy. Bộ kiểm thử dùng ảnh tổng hợp trên CPU.
