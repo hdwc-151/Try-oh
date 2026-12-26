@@ -6,7 +6,7 @@ const fitsWidth = page => page.evaluate(() => document.documentElement.scrollWid
 const enableLanding = context => context.route('**/api/config', async route => {
   const response = await route.fetch()
   const config = await response.json()
-  await route.fulfill({ response, json: { ...config, features: { ...config.features, landing: true } } })
+  await route.fulfill({ status: response.status(), json: { ...config, features: { ...config.features, landing: true } } })
 })
 
 /** Trang landing: chọn bộ, phối theo nhiệt độ, đổi ngôn ngữ vi/en, giao diện tối, không tràn ngang. */
