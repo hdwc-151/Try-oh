@@ -20,9 +20,9 @@ npm install https://raw.githubusercontent.com/hdwc-151/Try-oh/codex/sync-fitsy-a
 
 Package APIs and build notes:
 
-- [Camera exposure](https://github.com/hdwc-151/Try-oh/tree/main/src/plugins/camera-exposure)
-- [Reference image encoder](https://github.com/hdwc-151/Try-oh/tree/main/server/plugins/reference-image-encoder)
-- [Wardrobe insights](https://github.com/hdwc-151/Try-oh/tree/main/mobile/src/plugins/wardrobe-insights)
+- [Camera exposure](https://github.com/hdwc-151/Try-oh/tree/codex/sync-fitsy-allnew-20261226/src/plugins/camera-exposure)
+- [Reference image encoder](https://github.com/hdwc-151/Try-oh/tree/codex/sync-fitsy-allnew-20261226/server/plugins/reference-image-encoder)
+- [Wardrobe insights](https://github.com/hdwc-151/Try-oh/tree/codex/sync-fitsy-allnew-20261226/mobile/src/plugins/wardrobe-insights)
 
 ## Verify downloads
 
