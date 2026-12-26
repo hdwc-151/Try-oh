@@ -148,7 +148,7 @@ try {
     assert.deepEqual((await after.json()).items, [])
     await browserSmoke(base, cookie, registered.user.id, roles, caption)
   }
-  const removed = await request('/api/auth/account', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmation: 'DELETE' }) })
+  const removed = await request('/api/auth/account', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmation: 'DELETE', password: 'smoke-password-123' }) })
   assert.equal(removed.status, 204, await removed.text())
   assert.equal((await request('/api/generations/outfits')).status, 401)
   console.info('Smoke passed: built UI, auth, uploads, mock try-on, one credit for a replayed request, outfit history and account deletion.')
