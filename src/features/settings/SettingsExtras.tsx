@@ -75,7 +75,7 @@ async function buildExport(email: string) {
   const person = (p: { id: string; name: string; username?: string }) => ({ id: p.id, name: p.name, username: p.username })
   return {
     exportedAt: new Date().toISOString(),
-    app: 'Fitsy',
+    app: 'Try-oh',
     account: { email, plan: plans.current.planName },
     profile: {
       id: me.id,
@@ -155,7 +155,7 @@ export function AboutSection() {
     supportEmail ? {
       key: 'support',
       label: t('Liên hệ hỗ trợ'),
-      href: `mailto:${supportEmail}?subject=${encodeURIComponent(t('Hỗ trợ Fitsy (bản {0})', appVersion))}`,
+      href: `mailto:${supportEmail}?subject=${encodeURIComponent(t('Hỗ trợ Try-oh (bản {0})', appVersion))}`,
       external: false,
     } : null,
   ].filter((link) => link !== null)

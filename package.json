@@ -20,7 +20,8 @@
     "mobile:check": "npm --prefix mobile run check",
     "mobile:build:ios": "cd mobile && npx eas-cli@latest build -p ios --profile preview",
     "db:verify": "node dist-server/db/verify.js",
-    "test:plugins": "node scripts/check-plugins.mjs",
+    "test:plugins": "npm --prefix src/plugins/camera-exposure test && npm --prefix server/plugins/reference-image-encoder test && npm --prefix mobile/src/plugins/wardrobe-insights test",
+    "pack:plugins": "node scripts/pack-plugins.mjs",
     "test:release": "node --test scripts/test/preview-page.test.mjs"
   },
   "dependencies": {

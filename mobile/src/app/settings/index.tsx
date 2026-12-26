@@ -37,7 +37,7 @@ export default function SettingsRoute() {
   };
 
   const signOut = () => showDialog(
-    t('Đăng xuất khỏi Fitsy?'),
+    t('Đăng xuất khỏi Try-oh?'),
     hasPassword ? t('Bạn có thể đăng nhập lại bất cứ lúc nào bằng email và mật khẩu.') : t('Bạn có thể đăng nhập lại bất cứ lúc nào bằng tài khoản Google.'),
     [
       { text: t('Huỷ'), style: 'cancel' },

@@ -54,7 +54,7 @@ export default function AboutSettingsRoute() {
     links.push({
       key: 'support',
       title: t('Liên hệ hỗ trợ'),
-      open: () => { void Linking.openURL(`mailto:${supportEmail}?subject=${encodeURIComponent(t('Hỗ trợ Fitsy (bản {0})', version))}`); },
+      open: () => { void Linking.openURL(`mailto:${supportEmail}?subject=${encodeURIComponent(t('Hỗ trợ Try-oh (bản {0})', version))}`); },
     });
   }
 
@@ -92,7 +92,7 @@ export default function AboutSettingsRoute() {
       </View>
       <TextField
         label={t('Nội dung phản hồi')}
-        placeholder={t('Bạn gặp vấn đề gì, hoặc muốn Fitsy tốt hơn ở điểm nào?')}
+        placeholder={t('Bạn gặp vấn đề gì, hoặc muốn Try-oh tốt hơn ở điểm nào?')}
         value={text}
         onChangeText={setText}
         maxLength={4000}

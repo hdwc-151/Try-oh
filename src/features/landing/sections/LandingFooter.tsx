@@ -33,7 +33,7 @@ export function LandingFooter({ copy, language, night, onLanguage, onNight, onCo
           </select>
           <BlindsToggle label={copy.theme} lightLabel={copy.lightMode} darkLabel={copy.darkMode} night={night} onToggle={() => onNight(!night)} />
         </div>
-        <p>© {new Date().getFullYear()} Fitsy</p>
+        <p>© {new Date().getFullYear()} Try-oh</p>
       </div>
     </footer>
   )

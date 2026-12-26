@@ -22,9 +22,9 @@ export type LandingCopy = {
 }
 
 const vi: LandingCopy = {
-  title: 'Fitsy, phòng thử đồ ảo',
+  title: 'Try-oh, phòng thử đồ ảo',
   enter: 'Vào phòng thử',
-  nav: { label: 'Điều hướng chính', home: 'Fitsy, lên đầu trang', wardrobe: 'Tủ đồ', mix: 'Phối đồ', tryOn: 'Thử đồ' },
+  nav: { label: 'Điều hướng chính', home: 'Try-oh, lên đầu trang', wardrobe: 'Tủ đồ', mix: 'Phối đồ', tryOn: 'Thử đồ' },
   hero: {
     scene: 'Tấm rèm phòng thử đồ bằng vải 3D, mở dần khi cuộn trang để lộ từng người mặc một bộ, sáu bộ nối tiếp nhau',
     choose: 'Chọn bộ trang phục', previous: 'Bộ trước', next: 'Bộ tiếp theo',
@@ -108,9 +108,9 @@ const vi: LandingCopy = {
 }
 
 const en: LandingCopy = {
-  title: 'Fitsy, a virtual fitting room',
+  title: 'Try-oh, a virtual fitting room',
   enter: 'Open fitting room',
-  nav: { label: 'Main navigation', home: 'Fitsy, back to top', wardrobe: 'Wardrobe', mix: 'Mix', tryOn: 'Try on' },
+  nav: { label: 'Main navigation', home: 'Try-oh, back to top', wardrobe: 'Wardrobe', mix: 'Mix', tryOn: 'Try on' },
   hero: {
     scene: 'A 3D fabric fitting-room curtain that opens as you scroll to reveal one person at a time, six outfits in a row',
     choose: 'Choose an outfit', previous: 'Previous outfit', next: 'Next outfit',

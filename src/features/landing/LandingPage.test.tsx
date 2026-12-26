@@ -21,7 +21,7 @@ describe('LandingPage', () => {
   it('shows every section without WebGL', () => {
     render(<LandingPage onOpenAuth={vi.fn()} />)
     expect(document.querySelector('.fitsy-landing')).toHaveAttribute('data-mode', 'flat')
-    expect(screen.getByRole('heading', { level: 1, name: 'Fitsy, phòng thử đồ ảo' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Try-oh, phòng thử đồ ảo' })).toBeInTheDocument()
     for (const name of ['Cả tủ đồ gói gọn trong một không gian', 'Hôm nay bao nhiêu độ?', 'Từ món rời rạc thành bộ hoàn chỉnh', 'Phân vân? Hỏi bạn bè', 'Thử bộ đầu tiên của bạn']) {
       expect(screen.getByRole('heading', { level: 2, name })).toBeInTheDocument()
     }
