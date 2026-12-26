@@ -17,7 +17,7 @@ async function signInContext(browser, base, cookie, userId) {
   return context
 }
 
-export async function browserSmoke(base, cookie, userId, roles, creatorCaption) {
+export async function browserSmoke(base, cookie, userId, roles) {
   await mkdir('test-results', { recursive: true })
   const browser = await chromium.launch({ headless: true })
   const errors = []
@@ -88,9 +88,8 @@ export async function browserSmoke(base, cookie, userId, roles, creatorCaption) 
       assert.equal(identity.user.role, account.role)
       assert.equal((await roleContext.request.get(base+'/api/admin/summary')).status(), isStaff ? 200 : 403)
       await rolePage.goto(base + (isStaff ? '/admin' : '/koc'))
-      await rolePage.getByRole('heading', { name: isStaff ? 'Quản trị Try-oh' : 'Không gian KOL/KOC' }).waitFor()
+      await rolePage.getByRole('heading', { name: isStaff ? 'Quản trị Fitsy' : 'KOC Studio' }).waitFor()
       if (isStaff) await rolePage.getByText('Tổng người dùng', { exact: true }).waitFor()
-      else await rolePage.getByRole('article').filter({ hasText: creatorCaption }).getByRole('img', { name: /^Outfit 1/ }).waitFor()
       await rolePage.screenshot({ path: 'test-results/workspace-'+account.role+'.png', fullPage: true, animations: 'disabled' })
       await rolePage.setViewportSize({ width: 390, height: 844 })
       assert.equal(await rolePage.evaluate(() => document.documentElement.scrollWidth > innerWidth + 2), false, account.role)

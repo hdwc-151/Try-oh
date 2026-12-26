@@ -118,18 +118,25 @@ try {
     const moderator = roles.find(account => account.role === 'moderator')
     const admin = roles.find(account => account.role === 'admin')
     const fromApp = account => ({ Cookie: '', Authorization: `Bearer ${account.token}` })
+    const kocStats = await request('/api/koc/stats', { headers: fromApp(creator) })
+    assert.equal(kocStats.status, 200)
     const caption = 'Outfit đăng từ app'
-    const post = new FormData()
-    post.set('images', photo(), 'outfit.png')
-    post.set('kind', 'post')
-    post.set('caption', caption)
-    post.set('visibility', 'public')
-    const published = await request('/api/social/publish', { method: 'POST', headers: fromApp(creator), body: post })
+    const post = () => {
+      const form = new FormData()
+      form.set('images', photo(), 'outfit.png')
+      form.set('kind', 'post')
+      form.set('caption', caption)
+      form.set('visibility', 'public')
+      return form
+    }
+    const blockedKocPublish = await request('/api/social/publish', { method: 'POST', headers: fromApp(creator), body: post() })
+    assert.equal(blockedKocPublish.status, 403)
+    const published = await request('/api/social/publish', { method: 'POST', body: post() })
     assert.equal(published.status, 200, await published.text())
 
     const reason = 'Báo cáo kiểm thử từ web'
     const reported = await request('/api/social/report', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ targetId: creator.id, reason }),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ targetId: registered.user.id, reason }),
     })
     assert.equal(reported.status, 200, await reported.text())
     const reports = '/api/admin/moderation/reports'
@@ -146,7 +153,7 @@ try {
     const after = await request(reports, { headers: { Cookie: admin.cookie } })
     assert.equal(after.status, 200)
     assert.deepEqual((await after.json()).items, [])
-    await browserSmoke(base, cookie, registered.user.id, roles, caption)
+    await browserSmoke(base, cookie, registered.user.id, roles)
   }
   const removed = await request('/api/auth/account', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmation: 'DELETE', password: 'smoke-password-123' }) })
   assert.equal(removed.status, 204, await removed.text())
