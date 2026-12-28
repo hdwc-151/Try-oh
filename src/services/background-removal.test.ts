@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest'
-import { findVisiblePixelBounds, validateGarmentImage } from './background-removal'
+import { describe, expect, it, vi } from 'vitest'
+import { findVisiblePixelBounds, removeImageBackground, validateGarmentImage } from './background-removal'
+
+vi.mock('@imgly/background-removal', () => ({ removeBackground: vi.fn() }))
 
 describe('validateGarmentImage', () => {
   it('chấp nhận JPG, PNG và WebP', () => {
@@ -10,9 +12,9 @@ describe('validateGarmentImage', () => {
     expect(validateGarmentImage(new File(['x'], 'item.gif', { type: 'image/gif' }))).toContain('JPG')
   })
 
-  it('từ chối ảnh lớn hơn 10MB', () => {
+  it('từ chối ảnh lớn hơn 10 MB', () => {
     const file = new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'large.png', { type: 'image/png' })
-    expect(validateGarmentImage(file)).toContain('10MB')
+    expect(validateGarmentImage(file)).toContain('10 MB')
   })
 })
 
@@ -40,6 +42,21 @@ describe('findVisiblePixelBounds', () => {
       y: 1,
       width: 1,
       height: 1,
+    })
+  })
+})
+
+describe('removeImageBackground', () => {
+  it('requests a WebP foreground with the configured quality', async () => {
+    const { removeBackground } = await import('@imgly/background-removal')
+    const input = new File(['input'], 'garment.png', { type: 'image/png' })
+    const output = new Blob(['output'], { type: 'image/webp' })
+    vi.mocked(removeBackground).mockResolvedValue(output)
+
+    await expect(removeImageBackground(input, { cropTransparentArea: false })).resolves.toBe(output)
+    expect(removeBackground).toHaveBeenCalledWith(input, {
+      model: 'isnet_fp16',
+      output: { format: 'image/webp', quality: 0.92 },
     })
   })
 })

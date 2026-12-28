@@ -77,13 +77,17 @@ export class LocalImageStorage implements ImageStorage {
   }
 
   async delete(key: string): Promise<void> {
+    await this.removeFile(key)
+    // Ảnh thu nhỏ đi theo ảnh gốc.
+    await Promise.all(thumbnailKeysOf(key).map(thumb => this.removeFile(thumb)))
+  }
+
+  private async removeFile(key: string): Promise<void> {
     try {
       await unlink(path.join(this.uploadDirectory, path.basename(key)))
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
     }
-    // Ảnh thu nhỏ đi theo ảnh gốc.
-    await Promise.allSettled(thumbnailKeysOf(key).map(thumb => unlink(path.join(this.uploadDirectory, path.basename(thumb)))))
   }
 
   publicUrl(key: string): string {

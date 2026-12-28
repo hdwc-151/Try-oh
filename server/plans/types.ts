@@ -11,6 +11,8 @@ export type PlanEntitlements = {
   livePreviewSeconds: number
   /** Whether the user may pick Decart's fast tier (lower latency, double price). */
   livePreviewFastMode: boolean
+  /** Số món tối đa AI tách từ một ảnh bộ đồ; 0 = gói không có tính năng tách cả bộ. */
+  extractItemsPerPhoto: number
 }
 
 export type SubscriptionPlan = {

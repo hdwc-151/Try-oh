@@ -1,5 +1,7 @@
-const ALLOWED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
-const MAX_FILE_SIZE = 10 * 1024 * 1024
+import { wardrobePhotoMaxBytes, wardrobePhotoTypes } from '../shared/wardrobe/photo-intake'
+import { t } from '../i18n'
+
+const ALLOWED_TYPES = new Set<string>(wardrobePhotoTypes)
 const ALPHA_THRESHOLD = 12
 const CROP_PADDING_RATIO = 0.08
 
@@ -11,8 +13,9 @@ export type VisiblePixelBounds = {
 }
 
 export const validateGarmentImage = (file: File): string | null => {
-  if (!ALLOWED_TYPES.has(file.type)) return 'Chỉ chấp nhận ảnh JPG, PNG hoặc WebP.'
-  if (file.size > MAX_FILE_SIZE) return 'Ảnh phải nhỏ hơn hoặc bằng 10MB.'
+  if (!ALLOWED_TYPES.has(file.type)) return t('Chỉ chấp nhận ảnh JPG, PNG hoặc WebP.')
+  if (!file.size) return t('Tệp ảnh không có dữ liệu.')
+  if (file.size > wardrobePhotoMaxBytes) return t('Ảnh phải nhỏ hơn hoặc bằng 10 MB.')
   return null
 }
 
@@ -51,7 +54,7 @@ const canvasToWebpBlob = (canvas: HTMLCanvasElement): Promise<Blob> =>
   new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
       if (blob) resolve(blob)
-      else reject(new Error('Không thể xuất ảnh WebP đã cắt.'))
+      else reject(new Error(t('Không thể xuất ảnh WebP đã cắt.')))
     }, 'image/webp', 0.92)
   })
 
@@ -62,7 +65,7 @@ export const cropTransparentArea = async (blob: Blob): Promise<Blob> => {
     sourceCanvas.width = bitmap.width
     sourceCanvas.height = bitmap.height
     const sourceContext = sourceCanvas.getContext('2d', { willReadFrequently: true })
-    if (!sourceContext) throw new Error('Trình duyệt không hỗ trợ xử lý canvas.')
+    if (!sourceContext) throw new Error(t('Trình duyệt không hỗ trợ xử lý canvas.'))
 
     sourceContext.drawImage(bitmap, 0, 0)
     const imageData = sourceContext.getImageData(0, 0, bitmap.width, bitmap.height)
@@ -82,7 +85,7 @@ export const cropTransparentArea = async (blob: Blob): Promise<Blob> => {
     outputCanvas.width = cropWidth
     outputCanvas.height = cropHeight
     const outputContext = outputCanvas.getContext('2d')
-    if (!outputContext) throw new Error('Trình duyệt không hỗ trợ xuất canvas.')
+    if (!outputContext) throw new Error(t('Trình duyệt không hỗ trợ xuất canvas.'))
 
     outputContext.drawImage(
       bitmap,
@@ -103,22 +106,13 @@ export const cropTransparentArea = async (blob: Blob): Promise<Blob> => {
 
 export async function removeImageBackground(
   file: File,
-  onProgress: (progress: number) => void,
   options: { cropTransparentArea?: boolean } = {},
 ): Promise<Blob> {
   const { removeBackground } = await import('@imgly/background-removal')
-  onProgress(2)
   const result = await removeBackground(file, {
     model: 'isnet_fp16',
-    output: { format: 'image/webp', quality: 0.92, type: 'foreground' },
-    progress: (_key: string, current: number, total: number) => {
-      if (total > 0) onProgress(Math.min(95, Math.round((current / total) * 90)))
-    },
+    output: { format: 'image/webp', quality: 0.92 },
   })
-  onProgress(96)
-  const croppedResult = options.cropTransparentArea === false
-    ? result
-    : await cropTransparentArea(result).catch(() => result)
-  onProgress(100)
-  return croppedResult
+  if (options.cropTransparentArea === false) return result
+  return cropTransparentArea(result).catch(() => result)
 }

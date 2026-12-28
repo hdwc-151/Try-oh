@@ -12,16 +12,18 @@ import {
 import { useAuth } from '@/providers/auth-provider';
 import { protectedImageSource } from '@/services/api-client';
 import { haptic } from '@/services/haptics';
-import { colors, radius } from '@/theme';
+import { radius, useColors } from '@/theme';
+import { t } from '@/i18n';
 
 type Angle = 'front' | 'back';
 /** Tỉ lệ ảnh máy chủ tạo mặc định (4:5); ảnh thật tự đo lại khi tải xong. */
 const DEFAULT_RATIO = 4 / 5;
+/** Lưới (compact) dùng khung cố định để các thẻ cùng hàng cao bằng nhau; ảnh vẫn contain nên đủ người. */
+const COMPACT_RATIO = 2 / 3;
 
 /**
- * Ảnh outfit hiện trọn (không cắt) theo đúng tỉ lệ ảnh, căn giữa hoàn toàn.
- * Có 2 góc Trước / Sau: Vuốt trượt mượt mà (gesture swipe với realtime dot interpolation),
- * Khung chỉ báo hình bầu dục (capsule tròn 2 đầu) thanh lịch, thẩm mỹ cao.
+ * Ảnh outfit hiện trọn (không cắt) theo đúng tỉ lệ ảnh, căn giữa.
+ * Có 2 góc Trước / Sau: vuốt ngang để đổi góc, chấm chỉ báo chạy theo độ lệch cuộn.
  */
 export function OutfitAngles({
   front,
@@ -38,6 +40,7 @@ export function OutfitAngles({
   overlay?: ReactNode;
   compact?: boolean;
 }) {
+  const colors = useColors();
   const { session } = useAuth();
   const { width: winWidth } = useWindowDimensions();
   const [angleIndex, setAngleIndex] = useState<0 | 1>(0);
@@ -50,13 +53,11 @@ export function OutfitAngles({
   const hasBack = Boolean(back);
   const showing: Angle = angleIndex === 1 && back ? 'back' : 'front';
   const uri = showing === 'back' && back ? back : front;
-  const ratio = ratios[uri] ?? DEFAULT_RATIO;
+  const ratio = compact ? COMPACT_RATIO : ratios[uri] ?? DEFAULT_RATIO;
 
-  // Chiều rộng của từng trang ảnh
   const fallbackWidth = compact ? Math.round(winWidth * 0.42) : Math.min(winWidth - 32, 380);
   const cardWidth = containerWidth > 0 ? containerWidth : fallbackWidth;
 
-  // Realtime interpolation cho 2 chấm tròn theo độ lệch scroll
   const dot1Width = scrollX.interpolate({
     inputRange: [0, cardWidth],
     outputRange: [16, 6],
@@ -114,6 +115,9 @@ export function OutfitAngles({
           backgroundColor: colors.groupedBackground,
         }}
         contentFit="contain"
+        // Ảnh nhỏ đã có sẵn từ lưới: hiện ngay trong lúc tải ảnh lớn.
+        placeholder={compact ? undefined : protectedImageSource(imageUri, session?.access_token, 320)}
+        placeholderContentFit="contain"
         transition={0}
         onLoad={(event) => {
           const { width, height } = event.source;
@@ -129,7 +133,7 @@ export function OutfitAngles({
         {onPressImage ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={currentAngle === 'back' ? 'Xem góc sau' : 'Xem góc trước'}
+            accessibilityLabel={currentAngle === 'back' ? t('Xem góc sau') : t('Xem góc trước')}
             onPress={() => handlePress(imageUri, currentAngle)}
             style={{ width: '100%', alignItems: 'center' }}
           >
@@ -207,7 +211,6 @@ export function OutfitAngles({
           renderSingleImage(front, 'front')
         )}
 
-        {/* Khung hình bầu dục (capsule bo tròn 2 đầu hoàn hảo) chứa 2 chấm chỉ báo */}
         {hasBack && (
           <View
             style={{
@@ -229,7 +232,7 @@ export function OutfitAngles({
             <Pressable
               hitSlop={10}
               accessibilityRole="button"
-              accessibilityLabel="Xem góc trước"
+              accessibilityLabel={t('Xem góc trước')}
               onPress={() => scrollToAngle(0)}
               style={{ height: '100%', justifyContent: 'center', alignItems: 'center' }}
             >
@@ -246,7 +249,7 @@ export function OutfitAngles({
             <Pressable
               hitSlop={10}
               accessibilityRole="button"
-              accessibilityLabel="Xem góc sau"
+              accessibilityLabel={t('Xem góc sau')}
               onPress={() => scrollToAngle(1)}
               style={{ height: '100%', justifyContent: 'center', alignItems: 'center' }}
             >

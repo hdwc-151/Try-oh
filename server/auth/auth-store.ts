@@ -127,6 +127,11 @@ export class AuthStore {
     this.database.prepare('DELETE FROM auth_sessions WHERE token_hash = ?').run(tokenHash)
   }
 
+  /** L23: đăng xuất mọi thiết bị của một người dùng. */
+  deleteSessionsForTokenOwner(tokenHash: string): void {
+    this.database.prepare('DELETE FROM auth_sessions WHERE user_id = (SELECT user_id FROM auth_sessions WHERE token_hash = ?)').run(tokenHash)
+  }
+
   deleteExpiredSessions(): void {
     this.database.prepare('DELETE FROM auth_sessions WHERE expires_at <= ?').run(new Date().toISOString())
   }
@@ -141,7 +146,7 @@ export class AuthStore {
   }
 
   claimLegacyData(userId: string): void {
-    const tables = ['garments', 'person_image', 'try_on_images', 'saved_outfits']
+    const tables = ['garments', 'person_image', 'person_image_history', 'try_on_images', 'saved_outfits']
     const transaction = this.database.transaction(() => {
       for (const table of tables) {
         const exists = this.database.prepare(

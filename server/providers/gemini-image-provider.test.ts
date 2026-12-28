@@ -96,4 +96,38 @@ describe('GeminiImageProvider', () => {
       statusCode: 422,
     })
   })
+
+  it('gửi ảnh món KOC dạng buffer thẳng thành inlineData', async () => {
+    const storage = createStorage()
+    const fetchImpl = createFetch()
+    const generateContent = vi.fn(async (_request: unknown) => ({
+      candidates: [{ content: { parts: [{ inlineData: { data: pngBytes.toString('base64'), mimeType: 'image/png' } }] } }],
+    } as GenerateContentResponse))
+    const provider = new GeminiImageProvider({
+      apiKey: 'test-key',
+      model: 'test-image-model',
+      baseUrl: 'http://127.0.0.1:8787',
+      outputStorage: storage,
+      modelsClient: asModelsClient(generateContent),
+      fetchImpl,
+    })
+
+    await provider.generate({
+      personImageUrl: '/uploads/person.png',
+      garmentImageUrls: [{ buffer: pngBytes, mimeType: 'image/png' }],
+      angle: 'front',
+    })
+    const request = generateContent.mock.calls[0]?.[0] as { contents: Array<{ inlineData?: { data: string; mimeType: string } }> }
+    const inline = request.contents.filter((part) => part.inlineData)
+    expect(inline).toHaveLength(2)
+    expect(inline[1]?.inlineData).toEqual({ data: pngBytes.toString('base64'), mimeType: 'image/png' })
+    expect(fetchImpl).not.toHaveBeenCalled()
+    expect(storage.read).toHaveBeenCalledTimes(1)
+
+    await expect(provider.generate({
+      personImageUrl: '/uploads/person.png',
+      garmentImageUrls: [{ buffer: Buffer.from('not an image'), mimeType: 'image/png' }],
+      angle: 'front',
+    })).rejects.toMatchObject({ code: 'invalid_input', statusCode: 400 })
+  })
 })

@@ -31,7 +31,7 @@ describe('WardrobePanel - Trước / Sau swap', () => {
     useFittingRoomStore.setState({
       activeCategory: 'tops',
       garments: [mockGarment2Goc, mockGarment1Goc],
-      outfit: { tops: null, outerwear: null, bottoms: null, shoes: null, accessories: [] },
+      outfit: { tops: null, outerwear: null, bottoms: null, onepiece: null, shoes: null, accessories: [] },
       isLoadingGarments: false,
       wardrobeError: null,
     })
@@ -61,11 +61,12 @@ describe('WardrobePanel - Trước / Sau swap', () => {
     expect(imgTruoc.src).toContain('/uploads/front-proc.png')
   })
 
-  it('hiển thị nhãn "Chỉ có mặt trước" với món đồ chỉ có 1 góc', () => {
+  it('món chỉ có 1 góc không hiện nút Trước/Sau và không có nhãn chữ thừa', () => {
     render(<WardrobePanel onAddGarment={vi.fn()} />)
 
-    expect(screen.getByText('Chỉ có mặt trước')).toBeInTheDocument()
-    expect(screen.getByText('1 góc')).toBeInTheDocument()
+    expect(screen.getAllByRole('group', { name: 'Chọn mặt hiển thị' })).toHaveLength(1)
+    expect(screen.queryByText('Chỉ có mặt trước')).not.toBeInTheDocument()
+    expect(screen.queryByText('1 góc')).not.toBeInTheDocument()
   })
 
   it('bấm đổi Trước/Sau không kích hoạt chọn món đồ (stopPropagation)', () => {
@@ -112,7 +113,29 @@ describe('WardrobePanel - Trước / Sau swap', () => {
       })),
     })
     render(<WardrobePanel onAddGarment={vi.fn()} />)
-    expect(screen.getByRole('button', { name: 'Thêm áo trong' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Thêm món' })).toBeDisabled()
     expect(screen.getByText('Tủ đồ đã đầy')).toBeInTheDocument()
+  })
+})
+
+describe('WardrobePanel - mốc hướng dẫn', () => {
+  it('chỉ vào món khi chưa chọn gì, thôi chỉ khi đã chọn', () => {
+    useFittingRoomStore.setState({
+      activeCategory: 'tops',
+      garments: [{
+        id: 'g1', name: 'Áo thun', category: 'tops', frontOriginalUrl: '/uploads/a.png', frontProcessedUrl: '/uploads/b.png',
+        backOriginalUrl: null, backProcessedUrl: null, createdAt: '2026-11-01T00:00:00Z',
+      }],
+      outfit: { tops: null, outerwear: null, bottoms: null, onepiece: null, shoes: null, accessories: [] },
+      kocSelected: [],
+      sampleLook: null,
+      isLoadingGarments: false,
+      wardrobeError: null,
+    })
+    const { container } = render(<WardrobePanel mode="page" onAddGarment={vi.fn()} onGoToFitting={vi.fn()} />)
+    const mark = (id: string) => container.querySelector(`[data-guide="${id}"]`)
+    expect(mark('add-open')).toBe(screen.getByRole('button', { name: 'Thêm món' }))
+    fireEvent.click(mark('try-pick')!)
+    expect(mark('try-pick')).toBeNull()
   })
 })

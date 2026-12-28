@@ -31,7 +31,6 @@ export function multiStepResize(
     currH = nextH
   }
 
-  // Final draw to target dimensions
   const finalCanvas = createCanvas(targetW, targetH)
   finalCanvas.ctx.imageSmoothingEnabled = true
   finalCanvas.ctx.imageSmoothingQuality = 'high'

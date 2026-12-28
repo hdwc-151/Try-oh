@@ -2,28 +2,20 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { AppIcon } from '@/components/icon';
 import { useAuth } from '@/providers/auth-provider';
 import { protectedImageSource } from '@/services/api-client';
-import { radius, useBrandColors } from '@/theme';
+import { radius } from '@/theme';
 
 const SWEEP_MS = 1100;
-const SPARKLES = [
-  { left: '18%', top: '22%', delay: 250, size: 18 },
-  { left: '72%', top: '35%', delay: 450, size: 22 },
-  { left: '40%', top: '62%', delay: 650, size: 16 },
-  { left: '80%', top: '78%', delay: 850, size: 14 },
-] as const;
 
 /**
  * Hiệu ứng "thay đồ" khi ảnh mới ra: ảnh cũ phủ lên trên rồi bị một vệt sáng quét từ trên xuống,
- * để lộ dần outfit mới phía dưới, kèm vài dấu lấp lánh. Đặt đè lên ảnh mới (position absolute).
+ * để lộ dần outfit mới phía dưới. Đặt đè lên ảnh mới (position absolute).
  */
 export function RevealOverlay({ from, onDone }: { from: string; onDone: () => void }) {
-  const brand = useBrandColors();
   const { session } = useAuth();
   const reduceMotion = useReducedMotion();
   const [height, setHeight] = useState(0);
@@ -66,18 +58,6 @@ export function RevealOverlay({ from, onDone }: { from: string; onDone: () => vo
           style={{ flex: 1 }}
         />
       </Animated.View>}
-      {!reduceMotion && SPARKLES.map((sparkle) => <Sparkle key={sparkle.left + sparkle.top} {...sparkle} color={brand.sparkle}/>)}
     </>}
   </View>;
-}
-
-function Sparkle({ left, top, delay, size, color }: { left: `${number}%`; top: `${number}%`; delay: number; size: number; color: string }) {
-  const value = useSharedValue(0);
-  useEffect(() => {
-    value.set(withDelay(delay, withSequence(withTiming(1, { duration: 260 }), withTiming(0, { duration: 420 }))));
-  }, [delay, value]);
-  const style = useAnimatedStyle(() => ({ opacity: value.get(), transform: [{ scale: 0.4 + value.get() * 0.8 }, { rotate: value.get() * 40 + 'deg' }] }));
-  return <Animated.View style={[{ position: 'absolute', left, top }, style]}>
-    <AppIcon name="sparkles" size={size} color={color}/>
-  </Animated.View>;
 }

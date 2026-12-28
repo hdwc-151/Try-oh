@@ -1,5 +1,6 @@
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { NativeModules, Platform, TurboModuleRegistry } from 'react-native';
+import { t } from '@/i18n';
 
 /**
  * Thử trực tiếp cần WebRTC gốc (bộ LiveKit cho React Native). Expo Go không có
@@ -22,11 +23,11 @@ const hasNativeWebRTC = () => {
 };
 
 export function livePreviewSupport(): LivePreviewSupport {
-  if (Platform.OS === 'web') return { supported: false, reason: 'Hãy dùng Try-oh trên trình duyệt máy tính hoặc ứng dụng điện thoại để thử trực tiếp.' };
+  if (Platform.OS === 'web') return { supported: false, reason: t('Hãy dùng Fitsy trên trình duyệt máy tính hoặc ứng dụng điện thoại để thử trực tiếp.') };
   if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) {
-    return { supported: false, reason: 'Thử trực tiếp cần bản cài đặt Try-oh (dev build hoặc bản phát hành), không chạy trong Expo Go.' };
+    return { supported: false, reason: t('Thử trực tiếp cần bản cài đặt Fitsy (dev build hoặc bản phát hành), không chạy trong Expo Go.') };
   }
-  if (!hasNativeWebRTC()) return { supported: false, reason: 'Bản cài đặt này chưa có thành phần camera trực tiếp. Hãy cập nhật Try-oh lên bản mới.' };
+  if (!hasNativeWebRTC()) return { supported: false, reason: t('Bản cài đặt này chưa có thành phần camera trực tiếp. Hãy cập nhật Fitsy lên bản mới.') };
   return { supported: true };
 }
 

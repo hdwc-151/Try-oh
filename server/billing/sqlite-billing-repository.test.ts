@@ -16,7 +16,7 @@ afterEach(() => {
 
 describe('SqliteBillingRepository', () => {
   it('activates a plan atomically and does not apply a repeated webhook twice', () => {
-    const directory = mkdtempSync(path.join(tmpdir(), 'tryoh-billing-'))
+    const directory = mkdtempSync(path.join(tmpdir(), 'fitsy-billing-'))
     temporaryDirectories.push(directory)
     const databasePath = path.join(directory, 'test.sqlite')
     const auth = new AuthStore(databasePath)
@@ -40,9 +40,9 @@ describe('SqliteBillingRepository', () => {
 
     expect(first?.status).toBe('paid')
     expect(repeated?.paidAt).toBe(first?.paidAt)
-    expect(user).toEqual({ subscription_plan: 'pro', credit_balance: 310 })
+    expect(user).toEqual({ subscription_plan: 'pro', credit_balance: 305 })
     const ledger = database.prepare('SELECT delta,balance_after,event_type FROM credit_ledger WHERE payment_order_id=?').get(order.id)
-    expect(ledger).toEqual({ delta: 300, balance_after: 310, event_type: 'subscription_granted' })
+    expect(ledger).toEqual({ delta: 300, balance_after: 305, event_type: 'subscription_granted' })
 
     database.close()
     billing.close()

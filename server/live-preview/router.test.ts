@@ -34,7 +34,7 @@ describe('live preview HTTP routes', () => {
     const app = express()
     app.use(express.json())
     app.use((request, _response, next) => { request.authUser = user; next() })
-    app.use('/api/live-preview', createLivePreviewRouter(service, { appOrigin: APP_ORIGIN }))
+    app.use('/api/live-preview', createLivePreviewRouter(service, { appOrigin: APP_ORIGIN, dailyLimit: 2 }))
     server = app.listen(0)
     await new Promise<void>(resolve => server.once('listening', () => resolve()))
     baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/live-preview`
@@ -58,6 +58,20 @@ describe('live preview HTTP routes', () => {
     const response = await post('/sessions', { source: 'upload' })
     expect(response.status).toBe(402)
     await expect(response.json()).resolves.toMatchObject({ code: 'plan_required' })
+  })
+
+  it('counts only sessions that really start against the shared daily limit', async () => {
+    planId = 'free'
+    for (let index = 0; index < 3; index += 1) expect((await post('/sessions', { source: 'upload' })).status).toBe(402)
+    planId = 'pro'
+    for (let index = 0; index < 3; index += 1) expect((await post('/sessions', {})).status).toBe(400)
+    expect((await post('/sessions', { source: 'upload' })).status).toBe(201)
+    expect((await post('/sessions', { source: 'upload' })).status).toBe(201)
+    const blocked = await post('/sessions', { source: 'upload' })
+    expect(blocked.status).toBe(429)
+    await expect(blocked.json()).resolves.toMatchObject({ code: 'rate_limit_exceeded' })
+    // Phiên bị trần chung chặn không trừ lượt của người dùng.
+    await expect((await fetch(baseUrl + '/status')).json()).resolves.toMatchObject({ used: 2 })
   })
 
   it('starts a session and binds browser tokens to the app origin only', async () => {

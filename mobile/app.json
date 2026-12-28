@@ -63,6 +63,12 @@
           "recordAudioAndroid": false
         }
       ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Try-oh dùng vị trí khi ứng dụng đang mở để xem thời tiết và gợi ý bộ đồ. Try-oh không lưu vị trí của bạn trên máy chủ."
+        }
+      ],
       "@livekit/react-native-expo-plugin",
       [
         "@config-plugins/react-native-webrtc",

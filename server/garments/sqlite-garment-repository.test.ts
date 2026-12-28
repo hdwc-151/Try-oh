@@ -41,9 +41,9 @@ describe('SqliteGarmentRepository', () => {
   it('tạo, đọc và xóa món đồ', () => {
     const repository = new SqliteGarmentRepository(':memory:')
     repository.create(garment)
-    expect(repository.list(garment.userId)).toEqual([garment])
+    expect(repository.list(garment.userId)).toEqual([{ ...garment, attributes: null, names: null }])
     expect(repository.list('user-2')).toEqual([])
-    expect(repository.findById(garment.userId, garment.id)).toEqual(garment)
+    expect(repository.findById(garment.userId, garment.id)).toEqual({ ...garment, attributes: null, names: null })
 
     const updated = repository.update(garment.userId, garment.id, { name: 'Áo sơ mi mới', category: 'outerwear' })
     expect(updated?.name).toBe('Áo sơ mi mới')
@@ -53,6 +53,19 @@ describe('SqliteGarmentRepository', () => {
     expect(repository.delete('user-2', garment.id)).toBe(false)
     expect(repository.delete(garment.userId, garment.id)).toBe(true)
     expect(repository.findById(garment.userId, garment.id)).toBeNull()
+    repository.close()
+  })
+
+  it('lưu cặp tên vi/en, giữ khi đổi tên khác và xoá được', () => {
+    const repository = new SqliteGarmentRepository(':memory:')
+    const names = { vi: 'Áo sơ mi trắng', en: 'White shirt' }
+    repository.create({ ...garment, name: names.vi, names })
+    expect(repository.findById(garment.userId, garment.id)?.names).toEqual(names)
+    // Không truyền names: giữ nguyên cặp tên.
+    expect(repository.update(garment.userId, garment.id, { category: 'outerwear' })?.names).toEqual(names)
+    // names: null (người dùng tự đặt tên): xoá cặp tên.
+    expect(repository.update(garment.userId, garment.id, { name: 'Áo của tôi', names: null })?.names).toBeNull()
+    expect(repository.findById(garment.userId, garment.id)?.names).toBeNull()
     repository.close()
   })
 
@@ -70,7 +83,7 @@ describe('SqliteGarmentRepository', () => {
     const repository = new SqliteGarmentRepository(':memory:')
     const outerwear = { ...garment, id: 'jacket-1', name: 'Áo khoác denim', category: 'outerwear' as const }
     repository.create(outerwear)
-    expect(repository.findById(outerwear.userId, outerwear.id)).toEqual(outerwear)
+    expect(repository.findById(outerwear.userId, outerwear.id)).toEqual({ ...outerwear, attributes: null, names: null })
     repository.close()
   })
 

@@ -6,7 +6,7 @@ const scrypt = promisify(scryptCallback)
 const KEY_LENGTH = 64
 
 export class AuthError extends Error {
-  constructor(public readonly statusCode: number, public readonly publicMessage: string) {
+  constructor(public readonly statusCode: number, public readonly publicMessage: string, public readonly code?: string) {
     super(publicMessage)
   }
 }
@@ -64,8 +64,10 @@ export class AuthService {
     return this.store.findUserBySession(this.hashToken(token))
   }
 
-  logout(token: string | null): void {
-    if (token) this.store.deleteSession(this.hashToken(token))
+  logout(token: string | null, options: { everywhere?: boolean } = {}): void {
+    if (!token) return
+    if (options.everywhere) this.store.deleteSessionsForTokenOwner(this.hashToken(token))
+    else this.store.deleteSession(this.hashToken(token))
   }
 
   async updateProfile(userId: string, input: { displayName: string }): Promise<PublicUser> {
@@ -115,6 +117,16 @@ export class AuthService {
     const newSalt = randomBytes(16).toString('hex')
     const newPasswordHash = await this.hashPassword(input.newPassword, newSalt)
     this.store.updatePassword(userId, newPasswordHash, newSalt)
+  }
+
+  async confirmIdentity(userId: string, input: { password: string }): Promise<void> {
+    const user = this.store.findUserWithSecretsById(userId)
+    if (!user) throw new AuthError(404, 'Không tìm thấy người dùng.')
+    const actual = Buffer.from(await this.hashPassword(input.password, user.passwordSalt), 'hex')
+    const expected = Buffer.from(user.passwordHash, 'hex')
+    if (!input.password || actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
+      throw new AuthError(400, 'Mật khẩu không đúng.')
+    }
   }
 
   async deleteAccount(userId: string): Promise<void> {

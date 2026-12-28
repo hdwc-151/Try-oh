@@ -1,28 +1,30 @@
 const PREFIX = 'fitsy:'
-const LEGACY_PREFIX = 'tryoh:'
 
 export const storageKeys = {
   theme: `${PREFIX}theme`,
+  lastRecommendations: (userId: string) => `${PREFIX}last-recommendations:${userId}:v2`,
+  wardrobePageSize: `${PREFIX}wardrobe-page-size`,
   onboarding: (userId: string) => `${PREFIX}onboarding:${userId}:v1`,
+  stylePreferences: (userId: string) => `${PREFIX}style-preferences:${userId}:v1`,
+  notificationPrefs: `${PREFIX}notification-prefs:v1`,
+  fittingSelection: (userId: string) => `${PREFIX}fitting-selection:${userId}:v1`,
+  pendingGeneration: (userId: string) => `${PREFIX}pending-generation:${userId}:v1`,
+  guide: (userId: string) => `${PREFIX}guide:${userId}:v1`,
 }
 
-/**
- * Đọc key mới `fitsy:*`; nếu chưa có thì lấy giá trị từ key cũ `tryoh:*`,
- * chép sang key mới và xoá key cũ, để người dùng không mất cài đặt sau khi đổi tên.
- */
 export function readStoredValue(key: string): string | null {
   try {
-    const current = window.localStorage.getItem(key)
-    if (current !== null || !key.startsWith(PREFIX)) return current
-    const legacyKey = LEGACY_PREFIX + key.slice(PREFIX.length)
-    const legacy = window.localStorage.getItem(legacyKey)
-    if (legacy !== null) {
-      window.localStorage.setItem(key, legacy)
-      window.localStorage.removeItem(legacyKey)
-    }
-    return legacy
+    return window.localStorage.getItem(key)
   } catch {
     return null
+  }
+}
+
+export function removeStoredValue(key: string) {
+  try {
+    window.localStorage.removeItem(key)
+  } catch {
+    // Như writeStoredValue: trình duyệt chặn bộ nhớ thì không có gì để xoá.
   }
 }
 

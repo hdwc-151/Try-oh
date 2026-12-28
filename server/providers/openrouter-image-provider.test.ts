@@ -126,4 +126,39 @@ describe('OpenRouterImageProvider', () => {
     })
     expect(fetchImpl).not.toHaveBeenCalled()
   })
+
+  it('nhận ảnh món KOC dạng buffer mà không tải mạng, và từ chối buffer sai định dạng', async () => {
+    const storage = createStorage()
+    const webpBytes = await sharp(pngBytes).webp().toBuffer()
+    const fetchImpl = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      expect(String(input)).toBe('https://openrouter.ai/api/v1/images')
+      const body = JSON.parse(String(init?.body)) as { input_references: unknown[] }
+      expect(body.input_references).toHaveLength(3)
+      return new Response(JSON.stringify({ data: [{ b64_json: pngBytes.toString('base64'), media_type: 'image/png' }] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as unknown as typeof fetch
+    const provider = new OpenRouterImageProvider({
+      apiKey: 'test-key',
+      model: 'black-forest-labs/flux-3-image-klein',
+      baseUrl: 'http://127.0.0.1:8787',
+      outputStorage: storage,
+      fetchImpl,
+    })
+
+    await provider.generate({
+      personImageUrl: '/uploads/person.png',
+      garmentImageUrls: ['/uploads/top.png', { buffer: webpBytes, mimeType: 'image/webp' }],
+      angle: 'front',
+    })
+    expect(storage.read).toHaveBeenCalledTimes(2)
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+
+    await expect(provider.generate({
+      personImageUrl: '/uploads/person.png',
+      garmentImageUrls: [{ buffer: pngBytes, mimeType: 'image/webp' }],
+      angle: 'front',
+    })).rejects.toMatchObject({ code: 'invalid_input', statusCode: 400 })
+  })
 })

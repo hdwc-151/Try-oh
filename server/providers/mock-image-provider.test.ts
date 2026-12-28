@@ -26,4 +26,14 @@ describe('MockImageProvider', () => {
     const two = await provider.generate({ ...base, referenceImageUrl: '/front-b.svg' })
     expect(one.imageUrl).not.toBe(two.imageUrl)
   })
+
+  it('băm ảnh buffer của món KOC thay vì đưa cả buffer vào seed', async () => {
+    const provider = new MockImageProvider(0)
+    const base = { personImageUrl: '/uploads/person.jpg', angle: 'front' as const }
+    const one = await provider.generate({ ...base, garmentImageUrls: [{ buffer: Buffer.from('a'), mimeType: 'image/webp' }] })
+    const same = await provider.generate({ ...base, garmentImageUrls: [{ buffer: Buffer.from('a'), mimeType: 'image/webp' }] })
+    const other = await provider.generate({ ...base, garmentImageUrls: [{ buffer: Buffer.from('b'), mimeType: 'image/webp' }] })
+    expect(one).toEqual(same)
+    expect(one.imageUrl).not.toBe(other.imageUrl)
+  })
 })

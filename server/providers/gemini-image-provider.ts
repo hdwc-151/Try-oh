@@ -1,7 +1,7 @@
 import { GoogleGenAI, type GenerateContentResponse, type Part } from '@google/genai'
 import { buildTryOnPrompt } from '../prompts/try-on-prompt.js'
 import type { ImageStorage } from '../storage/image-storage.js'
-import type { GenerateImageInput, GeneratedImage, ImageProvider } from './image-provider.js'
+import type { GarmentImageSource, GenerateImageInput, GeneratedImage, ImageProvider } from './image-provider.js'
 import { ImageProviderError } from './image-provider-error.js'
 
 const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
@@ -176,7 +176,7 @@ export class GeminiImageProvider implements ImageProvider {
           hasReferenceImage: Boolean(referenceImage),
           garments: input.garments,
           preservePose: input.preservePose,
-          keepBackground: input.keepBackground,
+          hasOriginalPersonImage: Boolean(secondaryImage),
         }),
       },
       { text: 'IMAGE 1 — PRIMARY PERSON AND OUTFIT REFERENCE:' },
@@ -202,7 +202,17 @@ export class GeminiImageProvider implements ImageProvider {
     return parts
   }
 
-  private async loadImage(source: string): Promise<LoadedImage> {
+  private async loadImage(source: GarmentImageSource): Promise<LoadedImage> {
+    if (typeof source !== 'string') {
+      // Ảnh sản phẩm KOC đã tải và chuyển webp ở máy chủ; vẫn kiểm tra lại trước khi gửi.
+      if (source.buffer.length === 0 || source.buffer.length > MAX_INPUT_IMAGE_BYTES) {
+        throw new ImageProviderError('invalid_input', 400, 'Ảnh đầu vào vượt quá 10MB hoặc không có dữ liệu.')
+      }
+      if (!ALLOWED_IMAGE_TYPES.has(source.mimeType) || detectMimeType(source.buffer) !== source.mimeType) {
+        throw new ImageProviderError('invalid_input', 400, 'Ảnh đầu vào có định dạng không hợp lệ.')
+      }
+      return { data: source.buffer.toString('base64'), mimeType: source.mimeType }
+    }
     let url: URL
     try {
       url = new URL(source, this.options.baseUrl)

@@ -1,4 +1,5 @@
 import { AuthError } from '../auth/auth-service.js'
+import { MAX_CLOSET_QUERY_LENGTH } from '../closet-search/match.js'
 
 export type ListOptions = { limit?: number; offset?: number }
 
@@ -16,3 +17,11 @@ export const pageMetadata = (offset: number, itemCount: number, total: number) =
   total,
   nextOffset: offset + itemCount < total ? offset + itemCount : null,
 })
+
+export function parseClosetQuery(value: unknown) {
+  if (value === undefined) return ''
+  if (typeof value !== 'string' || value.length > MAX_CLOSET_QUERY_LENGTH) {
+    throw new AuthError(400, 'Từ khóa tìm kiếm tối đa 96 ký tự.')
+  }
+  return value.trim()
+}

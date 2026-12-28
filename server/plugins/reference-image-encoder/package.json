@@ -1,6 +1,6 @@
 {
   "name": "@hdwc-151/reference-image-encoder",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "Prepare and cache bounded WebP references for image providers.",
   "exports": {

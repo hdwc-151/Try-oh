@@ -1,8 +1,9 @@
 import { Router, type NextFunction, type Response } from 'express'
-import { createFixedWindowRateLimit, MemoryRateLimitStore, type RateLimitStore } from '../http/rate-limit.js'
+import { buildRateLimitKey, createFixedWindowRateLimit, MemoryRateLimitStore, type RateLimitStore } from '../http/rate-limit.js'
 import { isGarmentCategory, type LivePreviewService } from './service.js'
 import { isLivePreviewSpeed, LivePreviewError } from './types.js'
 
+const DAY_MS = 24 * 60 * 60 * 1000
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const fail = (error: unknown, response: Response, next: NextFunction) => {
@@ -45,22 +46,16 @@ export const createLivePreviewRouter = (service: LivePreviewService, options: Li
     key: (request) => 'user:' + request.authUser.id,
     message: 'Quá nhiều yêu cầu kết nối. Vui lòng thử lại sau.',
   })
-  const dailyBudget = options.dailyLimit
-    ? createFixedWindowRateLimit({
-        max: options.dailyLimit,
-        windowMs: 24 * 60 * 60 * 1000,
-        namespace: 'live-preview.global.daily',
-        store,
-        key: () => 'all',
-        message: 'Hệ thống đã đạt giới hạn thử trực tiếp trong ngày. Vui lòng thử lại sau.',
-      })
+  const { dailyLimit } = options
+  const spendDailyBudget = dailyLimit
+    ? async () => (await store.consume(buildRateLimitKey('live-preview.global.daily', 'all'), DAY_MS)).count <= dailyLimit
     : undefined
 
   router.get('/status', async (request, response, next) => {
     try { response.json(await service.status(request.authUser)) } catch (error) { fail(error, response, next) }
   })
 
-  router.post('/sessions', startLimit, ...(dailyBudget ? [dailyBudget] : []), async (request, response, next) => {
+  router.post('/sessions', startLimit, async (request, response, next) => {
     try {
       const body = request.body as Record<string, unknown>
       const source = body.source
@@ -82,7 +77,7 @@ export const createLivePreviewRouter = (service: LivePreviewService, options: Li
         garmentId: source === 'wardrobe' ? garmentId as string : undefined,
         category: isGarmentCategory(body.category) ? body.category : undefined,
         speed: isLivePreviewSpeed(body.speed) ? body.speed : undefined,
-      })
+      }, spendDailyBudget)
       response.status(201).json(result)
     } catch (error) { fail(error, response, next) }
   })

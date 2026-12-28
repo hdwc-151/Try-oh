@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express'
+import { SHOP_IMAGE_HOSTS } from '../shop/product-input.js'
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 
@@ -36,13 +37,30 @@ const livePreviewEnabled = () => Boolean(process.env.DECART_API_KEY?.trim())
 const livePreviewOrigins = () => (process.env.LIVE_PREVIEW_CONNECT_ORIGINS?.trim() || DEFAULT_LIVE_PREVIEW_ORIGINS)
   .split(/\s+/).filter(origin => /^(https|wss):\/\/[a-z0-9*.-]+(:\d+)?$/i.test(origin)).join(' ')
 
-export const setSecurityHeaders = (_request: Request, response: Response, next: NextFunction) => {
+// Trình duyệt gửi lỗi thẳng tới máy ingest của Sentry (host trong DSN). Chỉ mở đúng origin
+// đó khi DSN là URL https hợp lệ; giá trị sai bị bỏ qua thay vì nới lỏng CSP.
+const errorReportingOrigin = (): string | undefined => {
+  const dsn = [process.env.VITE_SENTRY_DSN, process.env.SENTRY_DSN].map(value => value?.trim()).find(Boolean)
+  if (!dsn) return undefined
+  try {
+    const parsed = new URL(dsn)
+    if (parsed.protocol !== 'https:' || !/^[a-z0-9.-]+$/i.test(parsed.hostname)) return undefined
+    return parsed.origin
+  } catch {
+    return undefined
+  }
+}
+
+// Ảnh sản phẩm cửa hàng affiliate nằm trên CDN của Shopee.
+const SHOP_IMAGE_ORIGINS = SHOP_IMAGE_HOSTS.map(host => `https://${host}`).join(' ')
+
+export const setSecurityHeaders =(_request: Request, response: Response, next: NextFunction) => {
   response.setHeader('X-Content-Type-Options', 'nosniff')
   response.setHeader('X-Frame-Options', 'DENY')
   response.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
   const livePreview = livePreviewEnabled()
   // The camera is only ever needed by the live try-on, and only on this origin.
-  response.setHeader('Permissions-Policy', `camera=(${livePreview ? 'self' : ''}), microphone=(), geolocation=()`)
+  response.setHeader('Permissions-Policy', `camera=(${livePreview ? 'self' : ''}), microphone=(), geolocation=(self)`)
   response.setHeader('Cross-Origin-Opener-Policy', 'same-origin')
   // Render terminates TLS in front of the app; tell browsers to never downgrade.
   if (process.env.NODE_ENV === 'production') {
@@ -53,9 +71,10 @@ export const setSecurityHeaders = (_request: Request, response: Response, next: 
   // keep the strict policy on built deployments only.
   if (process.env.NODE_ENV === 'production') {
     const imageOrigins = trustedImageOrigins().join(' ')
+    const sentryOrigin = errorReportingOrigin()
     response.setHeader(
       'Content-Security-Policy',
-      `default-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: blob:${imageOrigins ? ` ${imageOrigins}` : ''}; media-src 'self' blob:; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://staticimgly.com${livePreview ? ` ${livePreviewOrigins()}` : ''}; worker-src 'self' blob:; form-action 'self'`,
+      `default-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: blob:${imageOrigins ? ` ${imageOrigins}` : ''} ${SHOP_IMAGE_ORIGINS}; media-src 'self' blob:; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://staticimgly.com https://api.open-meteo.com${sentryOrigin ? ` ${sentryOrigin}` : ''}${livePreview ? ` ${livePreviewOrigins()}` : ''}; worker-src 'self' blob:; form-action 'self'`,
     )
   }
   next()

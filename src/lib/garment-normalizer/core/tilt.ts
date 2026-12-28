@@ -102,7 +102,6 @@ export function findOptimalTilt(
     }
   }
 
-  // Downsample M to max dimension 256px
   const scale = 256.0 / Math.max(width, height)
   const smallW = Math.max(1, Math.round(width * scale))
   const smallH = Math.max(1, Math.round(height * scale))

@@ -1,6 +1,6 @@
 /**
  * Ảnh thu nhỏ do máy chủ tạo sẵn (`/uploads/:key?w=`), dùng cho các màn lưới: tải vài chục KB
- * thay vì ảnh gốc. Chỉ áp cho ảnh của Try-oh; ảnh ngoài (data:, blob:, http) giữ nguyên.
+ * thay vì ảnh gốc. Chỉ áp dụng cho đường dẫn ảnh do Fitsy quản lý.
  */
 export type ThumbnailWidth = 160 | 320 | 640
 

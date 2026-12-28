@@ -1,4 +1,4 @@
-import { Camera, Crown, ImagePlus, LoaderCircle, RotateCcw, Sparkles, X, Zap } from 'lucide-react'
+import { Camera, Check, Crown, ImagePlus, LoaderCircle, RotateCcw, X, Zap } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { RealTimeClient } from '@decartai/sdk'
@@ -7,13 +7,19 @@ import { useFittingRoomStore } from '../../store/useFittingRoomStore'
 import { garmentCategoryLabels, type GarmentCategory } from '../../types/fitting-room'
 import type { LivePreviewSpeed, LivePreviewStatus } from '../../types/live-preview'
 import { thumbnailUrl } from '../../services/image-url'
+import { matchGarments } from '../../../server/closet-search/match'
+import { SearchField } from '../../shared/components/SearchField'
 import { checkCameraExposure, type CameraExposure } from './camera-exposure'
+import { prepareReferencePhoto } from './reference-photo'
+import { appLocale, t } from '../../i18n'
 
 const categories = Object.keys(garmentCategoryLabels) as GarmentCategory[]
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 /** Give up if the stream never starts: the session is charged, but nobody is left waiting. */
 const CONNECT_TIMEOUT_MS = 45_000
+/** Tủ ít món thì nhìn một lượt là thấy, không cần ô tìm. */
+const SEARCH_FROM = 13
 
 type Phase = 'idle' | 'starting' | 'framing' | 'connecting' | 'live' | 'ended'
 const SPEED_STORAGE_KEY = 'fitsy.livePreview.speed'
@@ -36,16 +42,23 @@ type LivePreviewModalProps = {
 }
 
 const formatReset = (iso: string | null) => iso
-  ? new Date(iso).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })
+  ? new Date(iso).toLocaleDateString(appLocale(), { day: '2-digit', month: '2-digit' })
   : null
 
 export function LivePreviewModal({ open, onClose, onOpenPlans, onUsed }: LivePreviewModalProps) {
   const garments = useFittingRoomStore((state) => state.garments)
   const outfit = useFittingRoomStore((state) => state.outfit)
   const selectedIds = useMemo(
-    () => [outfit.tops, outfit.outerwear, outfit.bottoms, outfit.shoes, ...outfit.accessories].filter((id): id is string => Boolean(id)),
+    () => [outfit.tops, outfit.outerwear, outfit.bottoms, outfit.onepiece, outfit.shoes, ...outfit.accessories].filter((id): id is string => Boolean(id)),
     [outfit],
   )
+  const [query, setQuery] = useState('')
+  // Món đang phối ở Phòng thử đứng đầu: thường đó là món người dùng muốn xem trên người.
+  const pickable = useMemo(() => {
+    const inOutfit = garments.filter((item) => selectedIds.includes(item.id))
+    const ordered = [...inOutfit, ...garments.filter((item) => !selectedIds.includes(item.id))]
+    return query.trim() ? matchGarments(ordered, query) : ordered
+  }, [garments, query, selectedIds])
   const [status, setStatus] = useState<LivePreviewStatus | null>(null)
   const [statusError, setStatusError] = useState<string | null>(null)
   const [source, setSource] = useState<Source>('wardrobe')
@@ -65,6 +78,7 @@ export function LivePreviewModal({ open, onClose, onOpenPlans, onUsed }: LivePre
   const cameraRef = useRef<MediaStream | null>(null)
   const timersRef = useRef<number[]>([])
   const attemptRef = useRef(0)
+  const uploadAttemptRef = useRef(0)
   const confirmFrameRef = useRef<((confirmed: boolean) => void) | null>(null)
 
   const confirmFrame = () => {
@@ -99,7 +113,7 @@ export function LivePreviewModal({ open, onClose, onOpenPlans, onUsed }: LivePre
     setError(null)
     setStatusError(null)
     livePreviewApi.status().then(setStatus).catch((cause: unknown) => {
-      setStatusError(cause instanceof Error ? cause.message : 'Không thể tải trạng thái thử trực tiếp.')
+      setStatusError(cause instanceof Error ? cause.message : t('Không thể tải trạng thái thử trực tiếp.'))
     })
   }, [open])
 
@@ -153,14 +167,21 @@ export function LivePreviewModal({ open, onClose, onOpenPlans, onUsed }: LivePre
     return () => window.clearInterval(timer)
   }, [phase])
 
-  const chooseUpload = (event: ChangeEvent<HTMLInputElement>) => {
+  const chooseUpload = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     event.target.value = ''
     if (!file) return
-    if (!ACCEPTED_TYPES.includes(file.type)) { setError('Chỉ chấp nhận ảnh JPG, PNG hoặc WebP.'); return }
-    if (file.size > MAX_UPLOAD_BYTES) { setError('Ảnh phải nhỏ hơn 8MB.'); return }
+    if (!ACCEPTED_TYPES.includes(file.type)) { setError(t('Chỉ chấp nhận ảnh JPG, PNG hoặc WebP.')); return }
+    if (file.size > MAX_UPLOAD_BYTES) { setError(t('Ảnh phải nhỏ hơn 8MB.')); return }
+    const attempt = ++uploadAttemptRef.current
     setError(null)
-    setUpload(file)
+    setUpload(null)
+    try {
+      const photo = await prepareReferencePhoto(file)
+      if (uploadAttemptRef.current === attempt) setUpload(photo)
+    } catch (cause) {
+      if (uploadAttemptRef.current === attempt) setError(cause instanceof Error ? cause.message : t('Không thể đọc ảnh.'))
+    }
   }
 
   // A stored "fast" choice falls back to standard when the plan does not include it.
@@ -191,7 +212,7 @@ export function LivePreviewModal({ open, onClose, onOpenPlans, onUsed }: LivePre
           video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } },
         })
       } catch {
-        throw new Error('Không mở được camera. Hãy cho phép Try-oh dùng camera trong trình duyệt rồi thử lại.')
+        throw new Error(t('Không mở được camera. Hãy cho phép Fitsy dùng camera trong trình duyệt rồi thử lại.'))
       }
       if (!isCurrent()) {
         camera.getTracks().forEach((track) => track.stop())
@@ -220,13 +241,13 @@ export function LivePreviewModal({ open, onClose, onOpenPlans, onUsed }: LivePre
 
       const client = sdk.createDecartClient({
         apiKeyProvider: async () => {
-          if (!isCurrent()) throw new Error('Phiên thử đã kết thúc.')
+          if (!isCurrent()) throw new Error(t('Phiên thử đã kết thúc.'))
           return (await livePreviewApi.token(started.session.id)).apiKey
         },
       })
       const image = started.reference.imageBase64 ?? upload!
       timersRef.current.push(window.setTimeout(() => {
-        setError('Kết nối quá lâu nên phiên đã dừng. Hãy kiểm tra mạng rồi thử lại.')
+        setError(t('Kết nối quá lâu nên phiên đã dừng. Hãy kiểm tra mạng rồi thử lại.'))
         stop()
       }, CONNECT_TIMEOUT_MS))
 
@@ -268,7 +289,7 @@ export function LivePreviewModal({ open, onClose, onOpenPlans, onUsed }: LivePre
       realtime.on('sessionEnded', () => { if (isCurrent()) stop() })
       realtime.on('error', (cause) => {
         if (!isCurrent()) return
-        setError(cause.message || 'Phiên thử trực tiếp bị gián đoạn.')
+        setError(cause.message || t('Phiên thử trực tiếp bị gián đoạn.'))
         stop()
       })
       if (realtime.getConnectionState() === 'generating') beginCountdown()
@@ -278,7 +299,7 @@ export function LivePreviewModal({ open, onClose, onOpenPlans, onUsed }: LivePre
       if (cause instanceof LivePreviewApiError && (cause.code === 'plan_required' || cause.code === 'quota_exhausted')) {
         livePreviewApi.status().then(setStatus).catch(() => undefined)
       }
-      setError(cause instanceof Error ? cause.message : 'Không thể bắt đầu thử trực tiếp.')
+      setError(cause instanceof Error ? cause.message : t('Không thể bắt đầu thử trực tiếp.'))
     }
   }
 
@@ -290,6 +311,7 @@ export function LivePreviewModal({ open, onClose, onOpenPlans, onUsed }: LivePre
   const exhausted = status !== null && status.included && !status.unlimited && status.remaining === 0
   const reset = formatReset(status?.nextResetAt ?? null)
   const showStage = phase !== 'idle'
+  const chosen = garments.find((item) => item.id === garmentId)
 
   return createPortal(
     <div
@@ -306,8 +328,8 @@ export function LivePreviewModal({ open, onClose, onOpenPlans, onUsed }: LivePre
         <button
           type="button"
           onClick={close}
-          className="absolute right-4 top-4 z-10 grid size-9 place-items-center rounded-full bg-white/80 text-ink/45 transition hover:bg-black/5 hover:text-ink"
-          aria-label="Đóng"
+          className="absolute right-4 top-4 z-10 grid size-9 place-items-center rounded-full bg-white/80 text-ink/60 transition hover:bg-black/5 hover:text-ink"
+          aria-label={t('Đóng')}
         >
           <X size={18} />
         </button>
@@ -315,33 +337,28 @@ export function LivePreviewModal({ open, onClose, onOpenPlans, onUsed }: LivePre
         <div className="min-h-0 overflow-y-auto px-5 pb-5 pt-6 sm:px-7 sm:pt-7">
           <div className="pr-10">
             <h2 id="live-preview-title" className="flex items-center gap-2 font-display text-xl font-bold text-ink">
-              <Camera size={20} className="text-sage-700" /> Thử trực tiếp bằng camera
-            </h2>
-            <p className="mt-1 text-xs leading-5 text-ink/55 sm:text-sm">
-              Xem nhanh món đồ trên người bạn trong {status?.sessionSeconds ?? 10} giây trước khi tạo ảnh chất lượng cao.
-            </p>
+              <Camera size={20} className="text-sage-700" />{' '}{t('Thử trực tiếp bằng camera')}</h2>
+            <p className="mt-1 text-xs leading-5 text-ink/70 sm:text-sm">{t('Xem nhanh món đồ trên người bạn trong')}{' '}{status?.sessionSeconds ?? 10}{' '}{t('giây trước khi tạo ảnh chất lượng cao.')}</p>
             {status && status.included && (
               <p className="mt-2 inline-flex rounded-full bg-sage-50 px-3 py-1 text-[11px] font-semibold text-sage-800">
                 {status.unlimited
-                  ? 'Không giới hạn (quản trị viên)'
-                  : `Còn ${status.remaining}/${status.limit} lượt trong ${status.windowDays} ngày${exhausted && reset ? ` · lượt mới từ ${reset}` : ''}`}
+                  ? t('Không giới hạn (quản trị viên)')
+                  : t('Còn {0}/{1} lượt trong {2} ngày{3}', status.remaining, status.limit, status.windowDays, exhausted && reset ? t(' · lượt mới từ {0}', reset) : '')}
               </p>
             )}
           </div>
 
           {statusError && <p className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-xs text-red-700">{statusError}</p>}
           {status && !status.enabled && (
-            <p className="mt-4 rounded-2xl bg-amber-50 px-4 py-3 text-xs text-amber-800">Tính năng thử trực tiếp tạm thời chưa mở.</p>
+            <p className="mt-4 rounded-2xl bg-amber-50 px-4 py-3 text-xs text-amber-800">{t('Tính năng thử trực tiếp tạm thời chưa mở.')}</p>
           )}
 
           {locked ? (
             <div className="mt-5 rounded-3xl border border-amber-200 bg-amber-50/70 p-5 text-center">
               <span className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-white text-amber-600 shadow-sm"><Crown size={22} /></span>
-              <p className="font-display text-base font-bold text-ink">Dành cho gói trả phí</p>
-              <p className="mt-1 text-xs leading-5 text-ink/60">Gói Plus có 3 lượt, Pro 10 lượt, Max 30 lượt mỗi 30 ngày.</p>
-              <button type="button" onClick={() => { close(); onOpenPlans() }} className="mt-4 rounded-full bg-[#16171b] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-black">
-                Xem các gói
-              </button>
+              <p className="font-display text-base font-bold text-ink">{t('Dành cho gói trả phí')}</p>
+              <p className="mt-1 text-xs leading-5 text-ink/70">{t('Gói Plus có 3 lượt, Pro 10 lượt, Max 30 lượt mỗi 30 ngày.')}</p>
+              <button type="button" onClick={() => { close(); onOpenPlans() }} className="mt-4 rounded-full bg-[#16171b] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-black">{t('Xem các gói')}</button>
             </div>
           ) : (
             <>
@@ -355,7 +372,7 @@ export function LivePreviewModal({ open, onClose, onOpenPlans, onUsed }: LivePre
                   <div className="absolute inset-0 grid place-items-center text-center text-white">
                     <div>
                       <LoaderCircle className="mx-auto animate-spin" size={28} />
-                      <p className="mt-2 text-xs font-semibold">{phase === 'starting' ? 'Đang chuẩn bị…' : 'Đang kết nối, đồng hồ chỉ chạy khi hình đã hiện…'}</p>
+                      <p className="mt-2 text-xs font-semibold">{phase === 'starting' ? t('Đang chuẩn bị…') : t('Đang kết nối, đồng hồ chỉ chạy khi hình đã hiện…')}</p>
                     </div>
                   </div>
                 )}
@@ -365,9 +382,9 @@ export function LivePreviewModal({ open, onClose, onOpenPlans, onUsed }: LivePre
                 {phase === 'ended' && (
                   <div className="absolute inset-0 grid place-items-center bg-black/70 text-center text-white">
                     <div className="px-6">
-                      <Sparkles className="mx-auto" size={26} />
-                      <p className="mt-2 text-sm font-bold">Hết phiên xem trước</p>
-                      <p className="mt-1 text-xs text-white/70">Ưng món này? Đóng cửa sổ và bấm “Tạo ảnh” để có ảnh chất lượng cao.</p>
+                      <Camera className="mx-auto" size={26} />
+                      <p className="mt-2 text-sm font-bold">{t('Hết phiên xem trước')}</p>
+                      <p className="mt-1 text-xs text-white/70">{t('Ưng món này? Đóng cửa sổ và bấm “Tạo ảnh” để có ảnh chất lượng cao.')}</p>
                     </div>
                   </div>
                 )}
@@ -378,45 +395,61 @@ export function LivePreviewModal({ open, onClose, onOpenPlans, onUsed }: LivePre
                   <div className="grid grid-cols-2 rounded-2xl bg-black/[0.04] p-1 text-xs font-bold">
                     {(['wardrobe', 'upload'] as const).map((value) => (
                       <button key={value} type="button" onClick={() => setSource(value)}
-                        className={`rounded-xl px-3 py-2 transition ${source === value ? 'bg-white text-ink shadow-xs' : 'text-ink/50 hover:text-ink'}`}>
-                        {value === 'wardrobe' ? 'Từ tủ đồ' : 'Tải ảnh lên'}
+                        className={`rounded-xl px-3 py-2 transition ${source === value ? 'bg-white text-ink shadow-xs' : 'text-ink/65 hover:text-ink'}`}>
+                        {value === 'wardrobe' ? t('Từ tủ đồ') : t('Tải ảnh lên')}
                       </button>
                     ))}
                   </div>
 
                   {source === 'wardrobe' ? (
                     garments.length === 0 ? (
-                      <p className="mt-4 text-center text-xs text-ink/50">Tủ đồ đang trống. Hãy thêm món đồ hoặc chọn “Tải ảnh lên”.</p>
+                      <p className="mt-4 text-center text-xs text-ink/65">{t('Tủ đồ đang trống. Hãy thêm món đồ hoặc chọn “Tải ảnh lên”.')}</p>
                     ) : (
-                      <div className="mt-4 grid max-h-64 grid-cols-4 gap-2 overflow-y-auto sm:grid-cols-6">
-                        {garments.map((item) => (
-                          <button key={item.id} type="button" onClick={() => setGarmentId(item.id)} title={item.name}
-                            className={`relative aspect-square overflow-hidden rounded-2xl border-2 bg-black/[0.03] transition ${garmentId === item.id ? 'border-sage-700' : 'border-transparent hover:border-black/15'}`}>
-                            <img src={thumbnailUrl(item.frontProcessedUrl || item.frontOriginalUrl, 320)} alt={item.name} loading="lazy" className="size-full object-contain p-1" />
-                            {selectedIds.includes(item.id) && <span className="absolute left-1 top-1 rounded-full bg-sage-700 px-1.5 text-[9px] font-bold text-white">Đang chọn</span>}
-                          </button>
-                        ))}
+                      <div className="mt-4 space-y-3">
+                        <div className="flex items-center gap-3 rounded-2xl bg-sage-50 p-2 pr-3">
+                          {chosen && <img src={thumbnailUrl(chosen.frontProcessedUrl || chosen.frontOriginalUrl, 320)} alt="" className="size-12 shrink-0 rounded-xl bg-white object-contain p-0.5" />}
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-bold text-ink">{chosen ? t('Sẽ thử: {0}', chosen.name) : t('Chọn một món để thử')}</p>
+                            <p className="text-xs text-ink/70">{t('Mỗi phiên camera thử được một món.')}</p>
+                          </div>
+                        </div>
+                        {garments.length >= SEARCH_FROM && <SearchField label={t('Tìm món đồ')} placeholder={t('Tìm theo tên hoặc loại đồ')} value={query} onChange={setQuery} />}
+                        {pickable.length === 0 ? <p role="status" className="py-4 text-center text-xs text-ink/65">{t('Không tìm thấy món phù hợp')}</p> : (
+                          <div role="radiogroup" aria-label={t('Chọn một món để thử')} className="grid max-h-64 grid-cols-4 gap-2 overflow-y-auto sm:grid-cols-6">
+                            {pickable.map((item) => {
+                              const active = garmentId === item.id
+                              return (
+                                <button key={item.id} type="button" role="radio" aria-checked={active} aria-label={item.name} onClick={() => setGarmentId(item.id)} title={item.name}
+                                  className={`relative aspect-square overflow-hidden rounded-2xl border-2 transition ${active ? 'border-sage-700 bg-sage-50' : 'border-transparent bg-black/[0.03] hover:border-black/15'}`}>
+                                  <img src={thumbnailUrl(item.frontProcessedUrl || item.frontOriginalUrl, 320)} alt="" loading="lazy" className="size-full object-contain p-1" />
+                                  {active && <span className="absolute right-1 top-1 grid size-5 place-items-center rounded-full bg-sage-700 text-white ring-2 ring-white"><Check size={12} strokeWidth={3} aria-hidden="true" /></span>}
+                                  {selectedIds.includes(item.id) && <span className="absolute inset-x-1 bottom-1 truncate rounded-full bg-white/90 px-1 text-center text-[11px] font-semibold text-ink/75">{t('Trong bộ')}</span>}
+                                </button>
+                              )
+                            })}
+                          </div>
+                        )}
                       </div>
                     )
                   ) : (
                     <div className="mt-4 grid gap-3 sm:grid-cols-[140px_minmax(0,1fr)]">
                       <button type="button" onClick={() => inputRef.current?.click()}
-                        className="grid aspect-square place-items-center overflow-hidden rounded-2xl border-2 border-dashed border-black/15 bg-black/[0.02] text-ink/45 transition hover:border-black/30">
-                        {uploadUrl ? <img src={uploadUrl} alt="Ảnh tham chiếu" className="size-full object-contain p-1" /> : <span className="text-center text-[11px] font-semibold"><ImagePlus className="mx-auto mb-1" size={22} />Chọn ảnh</span>}
+                        className="grid aspect-square place-items-center overflow-hidden rounded-2xl border-2 border-dashed border-black/15 bg-black/[0.02] text-ink/65 transition hover:border-black/30">
+                        {uploadUrl ? <img src={uploadUrl} alt={t('Ảnh tham chiếu')} className="size-full object-contain p-1" /> : <span className="text-center text-xs font-semibold"><ImagePlus className="mx-auto mb-1" size={22} />{t('Chọn ảnh')}</span>}
                       </button>
                       <div>
-                        <p className="text-[11px] font-bold text-ink/60">Loại món đồ</p>
+                        <p className="text-xs font-bold text-ink/70">{t('Loại món đồ')}</p>
                         <div className="mt-1.5 flex flex-wrap gap-1.5">
                           {categories.map((category) => (
                             <button key={category} type="button" onClick={() => setUploadCategory(category)}
-                              className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${uploadCategory === category ? 'bg-[#16171b] text-white' : 'bg-black/[0.05] text-ink/60 hover:bg-black/10'}`}>
+                              className={`rounded-full px-3 py-1 text-xs font-semibold transition ${uploadCategory === category ? 'bg-[#16171b] text-white' : 'bg-black/[0.05] text-ink/70 hover:bg-black/10'}`}>
                               {garmentCategoryLabels[category]}
                             </button>
                           ))}
                         </div>
-                        <p className="mt-3 text-[11px] leading-5 text-ink/45">Ảnh sản phẩm chụp riêng món đồ trên nền trơn cho kết quả tốt nhất; tránh ảnh có người đang mặc. Ảnh chỉ dùng cho phiên này và không lưu vào tủ đồ.</p>
+                        <p className="mt-3 text-xs leading-5 text-ink/65">{t('Ảnh sản phẩm chụp riêng món đồ trên nền trơn cho kết quả tốt nhất; tránh ảnh có người đang mặc. Ảnh chỉ dùng cho phiên này và không lưu vào tủ đồ.')}</p>
                       </div>
-                      <input ref={inputRef} type="file" accept={ACCEPTED_TYPES.join(',')} className="hidden" onChange={chooseUpload} />
+                      <input ref={inputRef} type="file" accept={ACCEPTED_TYPES.join(',')} className="hidden" onChange={(event) => void chooseUpload(event)} />
                     </div>
                   )}
                 </div>
@@ -424,21 +457,21 @@ export function LivePreviewModal({ open, onClose, onOpenPlans, onUsed }: LivePre
 
               {canAdjustReference && (
                 <div className="mt-5">
-                  <p className="text-[11px] font-bold text-ink/60">Chế độ</p>
+                  <p className="text-xs font-bold text-ink/70">{t('Chế độ')}</p>
                   <div className="mt-1.5 grid grid-cols-2 gap-2">
                     <button type="button" onClick={() => chooseSpeed('standard')}
                       className={`rounded-2xl border-2 px-3 py-2.5 text-left transition ${speed === 'standard' ? 'border-sage-700 bg-sage-50' : 'border-black/10 hover:border-black/20'}`}>
-                      <span className="block text-xs font-bold text-ink">Tiêu chuẩn</span>
-                      <span className="block text-[11px] text-ink/50">1 lượt mỗi phiên</span>
+                      <span className="block text-xs font-bold text-ink">{t('Tiêu chuẩn')}</span>
+                      <span className="block text-xs text-ink/65">{t('1 lượt mỗi phiên')}</span>
                     </button>
                     <button type="button" disabled={!status?.fastModeIncluded} onClick={() => chooseSpeed('fast')}
-                      title={status?.fastModeIncluded ? undefined : 'Dành cho gói Pro và Max'}
+                      title={status?.fastModeIncluded ? undefined : t('Dành cho gói Pro và Max')}
                       className={`rounded-2xl border-2 px-3 py-2.5 text-left transition disabled:cursor-not-allowed ${speed === 'fast' ? 'border-sage-700 bg-sage-50' : 'border-black/10 hover:border-black/20'} ${status?.fastModeIncluded ? '' : 'opacity-60'}`}>
-                      <span className="flex items-center gap-1 text-xs font-bold text-ink"><Zap size={13} /> Nhanh</span>
-                      <span className="block text-[11px] text-ink/50">
+                      <span className="flex items-center gap-1 text-xs font-bold text-ink"><Zap size={13} /> {t('Nhanh')}</span>
+                      <span className="block text-xs text-ink/65">
                         {status?.fastModeIncluded
-                          ? `Phản hồi nhanh hơn · ${status.fastCost} lượt mỗi phiên`
-                          : <span className="inline-flex items-center gap-1"><Crown size={11} /> Gói Pro trở lên</span>}
+                          ? t('Phản hồi nhanh hơn · {0} lượt mỗi phiên', status.fastCost)
+                          : <span className="inline-flex items-center gap-1"><Crown size={11} />{' '}{t('Gói Pro trở lên')}</span>}
                       </span>
                     </button>
                   </div>
@@ -447,11 +480,11 @@ export function LivePreviewModal({ open, onClose, onOpenPlans, onUsed }: LivePre
 
               {framing && (
                 <div className="mt-4 space-y-1 text-sm text-ink/75">
-                  <p>Đưa vùng mặc món đồ vào giữa khung và giữ tay tránh che trang phục.</p>
-                  <p>Camera đang hiển thị trên thiết bị. Khi bấm bắt đầu, video và ảnh món đồ mới được gửi để thử.</p>
+                  <p>{t('Đưa vùng mặc món đồ vào giữa khung và giữ tay tránh che trang phục.')}</p>
+                  <p>{t('Camera đang hiển thị trên thiết bị. Khi bấm bắt đầu, video và ảnh món đồ mới được gửi để thử.')}</p>
                   {exposure !== 'balanced' && (
                     <p role="status" className="font-semibold text-amber-800">
-                      {exposure === 'dark' ? 'Khung hình khá tối. Hãy quay về phía nguồn sáng.' : 'Khung hình quá sáng. Hãy tránh đèn hoặc cửa sổ chiếu trực tiếp.'}
+                      {exposure === 'dark' ? t('Khung hình khá tối. Hãy quay về phía nguồn sáng.') : t('Khung hình quá sáng. Hãy tránh đèn hoặc cửa sổ chiếu trực tiếp.')}
                     </p>
                   )}
                 </div>
@@ -461,13 +494,11 @@ export function LivePreviewModal({ open, onClose, onOpenPlans, onUsed }: LivePre
 
               <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 {phase === 'live' ? (
-                  <button type="button" onClick={() => stop()} className="rounded-full border border-black/10 px-5 py-2.5 text-xs font-bold text-ink transition hover:bg-black/5">Dừng</button>
+                  <button type="button" onClick={() => stop()} className="rounded-full border border-black/10 px-5 py-2.5 text-xs font-bold text-ink transition hover:bg-black/5">{t('Dừng')}</button>
                 ) : framing ? (
                   <>
-                    <button type="button" onClick={() => stop('idle')} className="rounded-full border border-black/10 px-5 py-2.5 text-xs font-bold text-ink transition hover:bg-black/5">Quay lại chọn đồ</button>
-                    <button type="button" disabled={!canUseSession} onClick={confirmFrame} className="rounded-full bg-[#16171b] px-5 py-2.5 text-xs font-bold text-white disabled:opacity-40">
-                      Bắt đầu {status?.sessionSeconds ?? 10} giây (dùng {sessionCost} lượt)
-                    </button>
+                    <button type="button" onClick={() => stop('idle')} className="rounded-full border border-black/10 px-5 py-2.5 text-xs font-bold text-ink transition hover:bg-black/5">{t('Quay lại chọn đồ')}</button>
+                    <button type="button" disabled={!canUseSession} onClick={confirmFrame} className="rounded-full bg-[#16171b] px-5 py-2.5 text-xs font-bold text-white disabled:opacity-40">{t('Bắt đầu {0} giây (dùng {1} lượt)', status?.sessionSeconds ?? 10, sessionCost)}</button>
                   </>
                 ) : (
                   <button
@@ -476,9 +507,7 @@ export function LivePreviewModal({ open, onClose, onOpenPlans, onUsed }: LivePre
                     onClick={() => void start()}
                     className="inline-flex items-center justify-center gap-2 rounded-full bg-[#16171b] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-black disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    {busy ? <LoaderCircle size={15} className="animate-spin" /> : phase === 'ended' ? <RotateCcw size={15} /> : <Camera size={15} />}
-                    Căn khung camera
-                  </button>
+                    {busy ? <LoaderCircle size={15} className="animate-spin" /> : phase === 'ended' ? <RotateCcw size={15} /> : <Camera size={15} />}{t('Căn khung camera')}</button>
                 )}
               </div>
             </>

@@ -60,7 +60,6 @@ export function normalize(
   let status: Status = quality.status
   let needsReview = quality.needsReview
 
-  // If rejected, halt and return early with metadata
   if (status === 'REJECT') {
     const meta: NormalizeMeta = {
       category,

@@ -33,7 +33,12 @@ export const createBillingWebhookRouter = (billing: BillingService) => {
 // gateways (VietQR/payOS, MoMo) are never offered to those builds.
 const isStoreBuild = (request: Request) => request.get('x-client-channel')?.trim().toLowerCase() === 'store'
 
-export const createBillingRouter = (billing: BillingService, rateLimits: RateLimitStore = new MemoryRateLimitStore()) => {
+export const createBillingRouter = (
+  billing: BillingService,
+  rateLimits: RateLimitStore = new MemoryRateLimitStore(),
+  /** Ghi nhật ký admin khi tải sổ giao dịch (T15). */
+  onLedgerExported?: (user: Express.Request['authUser']) => Promise<void>,
+) => {
   const router = Router()
   // Each checkout creates an order at the payment gateway; cap how many one account can open.
   const checkoutLimit = createFixedWindowRateLimit({
@@ -48,6 +53,7 @@ export const createBillingRouter = (billing: BillingService, rateLimits: RateLim
   router.get('/ledger.xlsx', async (request, response, next) => {
     try {
       const workbook = await billing.exportLedger(request.authUser)
+      await onLedgerExported?.(request.authUser)
       response.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
       response.setHeader('Content-Disposition', 'attachment; filename="fitsy-payment-transactions.xlsx"')
       response.setHeader('Cache-Control', 'private, no-store')

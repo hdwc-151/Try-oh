@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { View } from 'react-native';
 import { toQR } from 'toqr';
+import { t } from '@/i18n';
 
 /** Mã QR vẽ bằng View (không cần thư viện SVG). Mỗi hàng gộp các ô đen liền nhau để ít View. */
 export function QrCode({ value, size, color = '#141A3C', background = '#FFFFFF' }: { value: string; size: number; color?: string; background?: string }) {
@@ -25,7 +26,7 @@ export function QrCode({ value, size, color = '#141A3C', background = '#FFFFFF' 
 
   const quiet = 2; // viền trắng quanh mã (tính theo ô)
   const cell = size / (rows.count + quiet * 2);
-  return <View accessibilityRole="image" accessibilityLabel="Mã QR" style={{ width: size, height: size, backgroundColor: background, padding: cell * quiet }}>
+  return <View accessibilityRole="image" accessibilityLabel={t('Mã QR')} style={{ width: size, height: size, backgroundColor: background, padding: cell * quiet }}>
     {rows.rows.map((runs, y) => <View key={y} style={{ height: cell, flexDirection: 'row' }}>
       {runs.map((run) => <View key={run.start} style={{ position: 'absolute', left: run.start * cell, width: run.length * cell + 0.5, height: cell + 0.5, backgroundColor: color }}/>)}
     </View>)}

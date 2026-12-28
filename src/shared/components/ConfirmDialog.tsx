@@ -1,6 +1,7 @@
 import { AlertTriangle, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { t } from '../../i18n'
 
 type ConfirmDialogProps = {
   open: boolean
@@ -18,8 +19,8 @@ export function ConfirmDialog({
   open,
   title,
   description,
-  confirmLabel = 'Xoá',
-  cancelLabel = 'Huỷ',
+  confirmLabel = t('Xoá'),
+  cancelLabel = t('Huỷ'),
   rememberLabel,
   isBusy = false,
   onCancel,
@@ -60,8 +61,8 @@ export function ConfirmDialog({
           type="button"
           onClick={onCancel}
           disabled={isBusy}
-          className="absolute right-4 top-4 grid size-9 place-items-center rounded-full text-ink/35 transition hover:bg-black/5 hover:text-ink disabled:opacity-30"
-          aria-label="Đóng"
+          className="absolute right-4 top-4 grid size-9 place-items-center rounded-full text-ink/60 transition hover:bg-black/5 hover:text-ink disabled:opacity-30"
+          aria-label={t('Đóng')}
         >
           <X size={18} />
         </button>
@@ -73,7 +74,7 @@ export function ConfirmDialog({
           <h2 id="confirm-dialog-title" className="pr-8 font-display text-xl font-bold leading-tight text-ink">
             {title}
           </h2>
-          <p id="confirm-dialog-description" className="mt-2 text-xs leading-6 text-ink/55 sm:text-sm">
+          <p id="confirm-dialog-description" className="mt-2 text-xs leading-6 text-ink/70 sm:text-sm">
             {description}
           </p>
 
@@ -96,7 +97,7 @@ export function ConfirmDialog({
             type="button"
             onClick={onCancel}
             disabled={isBusy}
-            className="rounded-full px-5 py-2.5 text-xs font-bold text-ink/60 transition hover:bg-black/5 hover:text-ink disabled:opacity-40"
+            className="rounded-full px-5 py-2.5 text-xs font-bold text-ink/70 transition hover:bg-black/5 hover:text-ink disabled:opacity-40"
           >
             {cancelLabel}
           </button>
@@ -106,7 +107,7 @@ export function ConfirmDialog({
             disabled={isBusy}
             className="rounded-full bg-red-600 px-6 py-2.5 text-xs font-bold text-white shadow-[0_8px_20px_rgba(220,38,38,0.2)] transition hover:bg-red-700 disabled:cursor-wait disabled:opacity-55"
           >
-            {isBusy ? 'Đang xoá…' : confirmLabel}
+            {isBusy ? t('Đang xoá…') : confirmLabel}
           </button>
         </div>
       </section>

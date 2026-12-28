@@ -98,7 +98,11 @@ export class LivePreviewService {
     }
   }
 
-  async start(user: PublicUser, input: StartLivePreviewInput): Promise<LivePreviewStartResponse> {
+  /**
+   * `spendDailyBudget` trừ một lượt vào trần chung của cả hệ thống, trả false khi đã hết. Chỉ gọi khi phiên
+   * đã được ghi, để yêu cầu sai hoặc tài khoản không có quyền không làm cạn trần của người khác.
+   */
+  async start(user: PublicUser, input: StartLivePreviewInput, spendDailyBudget?: () => Promise<boolean>): Promise<LivePreviewStartResponse> {
     if (!this.enabled) throw new LivePreviewError(503, 'live_preview_unavailable', 'Tính năng thử trực tiếp chưa được bật trên máy chủ.')
     const plan = await this.plans.status(user)
     const { livePreviewSessions: limit, livePreviewSeconds: seconds } = plan.entitlements
@@ -148,6 +152,15 @@ export class LivePreviewService {
       throw new LivePreviewError(402, 'quota_exhausted', cost > 1
         ? `Không đủ lượt cho chế độ Nhanh (cần ${cost} lượt). Hãy chọn chế độ Tiêu chuẩn hoặc đợi lượt mới.`
         : `Bạn đã dùng hết ${limit} lượt thử trực tiếp trong ${this.options.windowDays} ngày. Nâng cấp gói để có thêm lượt.`)
+    }
+    if (spendDailyBudget) {
+      let withinBudget = false
+      try { withinBudget = await spendDailyBudget() } finally {
+        if (!withinBudget) await this.repository.deleteUnused(user.id, record.id)
+      }
+      if (!withinBudget) {
+        throw new LivePreviewError(429, 'rate_limit_exceeded', 'Hệ thống đã đạt giới hạn thử trực tiếp trong ngày. Vui lòng thử lại sau.')
+      }
     }
     return {
       session: {

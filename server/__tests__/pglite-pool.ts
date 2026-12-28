@@ -3,6 +3,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
+import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm'
 import type { PostgresPool } from '../storage/postgres.js'
 
 const MIGRATIONS_DIR = path.resolve(import.meta.dirname, '../../supabase/migrations')
@@ -28,7 +29,8 @@ const SUPABASE_STUBS = `
 export type TestDatabase = { pool: PostgresPool; db: PGlite; createUser: (id: string, email: string, name?: string) => Promise<void>; close: () => Promise<void> }
 
 export async function createTestDatabase(applySchema = true): Promise<TestDatabase> {
-  const db = new PGlite()
+  // Supabase cài sẵn pg_trgm (migration 041 dùng cho index tìm kiếm); PGlite cần nạp riêng.
+  const db = new PGlite({ extensions: { pg_trgm } })
   await db.exec(SUPABASE_STUBS)
   for (const file of applySchema ? readdirSync(MIGRATIONS_DIR).filter(name => name.endsWith('.sql')).sort() : []) {
     await db.exec(readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8'))

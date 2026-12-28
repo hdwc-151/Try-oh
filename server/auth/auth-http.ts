@@ -1,8 +1,9 @@
 import type { NextFunction, Request, Response } from 'express'
 import { Router } from 'express'
-import type { AuthBackend, AuthResult } from './auth-backend.js'
+import type { AuthBackend, AuthResult, EmailCodeInput, MailLanguage } from './auth-backend.js'
 import type { GoogleOAuth } from './google-oauth.js'
-import { newBrowserSecret, OAuthStore, type OAuthStateStore } from './oauth-store.js'
+import { sendMobileReturnPage } from './mobile-return-page.js'
+import { hashClaimSecret, newBrowserSecret, newClaimSecret, OAuthStore, type OAuthStateStore } from './oauth-store.js'
 import { AuthError } from './auth-service.js'
 import type { PublicUser } from './auth-store.js'
 import type { MaybePromise } from '../storage/maybe-promise.js'
@@ -31,7 +32,9 @@ const OAUTH_COOKIE_MAX_AGE_MS = 10 * 60 * 1000
 
 /** Only same-site paths are allowed after sign-in, never `//host` or absolute URLs (open redirect). */
 const safeNextPath = (value: unknown): string => {
-  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\') || value.startsWith('/api/')) return '/'
+  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value.startsWith('/api/')) return '/'
+  // Trình duyệt bỏ tab/xuống dòng và coi "\\" như "/" trong URL, nên "/\\evil.com" hay "/\t/evil.com" thành "//evil.com" (T2).
+  if (/[\\\u0000-\u001f\u007f]/.test(value)) return '/'
   return value.slice(0, 200)
 }
 
@@ -75,9 +78,30 @@ const readAccessToken = (request: Request): string | null => {
   return readCookie(request, SESSION_COOKIE)
 }
 
+const mailLanguage = (request: Request): MailLanguage | undefined => {
+  const value = request.get('x-app-language')
+  return value === 'vi' || value === 'en' ? value : undefined
+}
+
+const readEmailCode = (body: Record<string, unknown> | undefined): EmailCodeInput | null => {
+  const type = body?.type
+  if (type !== 'signup' && type !== 'recovery' && type !== 'email_change') return null
+  const purpose: { type: 'signup'; password: string } | { type: 'recovery' | 'email_change' } = type === 'signup'
+    ? { type, password: typeof body?.password === 'string' ? body.password : '' }
+    : { type }
+  if (typeof body?.tokenHash === 'string') return /^[\w-]{10,200}$/.test(body.tokenHash) ? { ...purpose, tokenHash: body.tokenHash } : null
+  if (type === 'email_change' || typeof body?.email !== 'string' || typeof body.code !== 'string') return null
+  const email = body.email.trim()
+  const code = body.code.replace(/\s/g, '')
+  return email && email.length <= 254 && /^\d{6,10}$/.test(code) ? { ...purpose, email, code } : null
+}
+
 const LOGIN_WINDOW_MS = 15 * 60 * 1000
 const PASSWORD_RESET_WINDOW_MS = 15 * 60 * 1000
+const PASSWORD_CHECK_WINDOW_MS = 15 * 60 * 1000
 const CONFIRMATION_RESEND_WINDOW_MS = 60 * 1000
+/** Trần cho một email tính trên mọi IP; giới hạn thấp hơn tính theo cặp email + IP để người lạ không khoá được chủ tài khoản. */
+const ACCOUNT_CEILING_PER_WINDOW = 100
 
 type CookieOptions = { secure: boolean; sessionDays: number }
 
@@ -102,7 +126,7 @@ const resolveUser = async (auth: AuthBackend, request: Request, response: Respon
   const token = readAccessToken(request)
   const user = await auth.authenticate(token)
   if (user) return decorate ? await decorate(user) : user
-  const refreshed = await auth.refresh?.(readCookie(request, REFRESH_COOKIE))
+  const refreshed = await auth.refresh?.(readCookie(request, REFRESH_COOKIE), rateLimitIdentity.ip(request))
   if (!refreshed) return null
   setSessionCookies(response, refreshed, options)
   return decorate ? await decorate(refreshed.user) : refreshed.user
@@ -143,6 +167,7 @@ export function createAuthRouter(
   const cookieOptions = { secure: secureCookies, sessionDays }
   const ipKey = (request: Request) => 'ip:' + rateLimitIdentity.ip(request)
   const accountKey = (request: Request) => rateLimitIdentity.account(request.body?.email)
+  const accountIpKey = (request: Request) => accountKey(request).map(account => account + '|' + ipKey(request))
   const limited = 'Bạn đã thử quá nhiều lần. Vui lòng đợi rồi thử lại.'
   const registerLimit = createFixedWindowRateLimit({
     namespace: 'auth.register.ip', store: rateLimits, max: runtimeConfig.authRegisterIpPerHour,
@@ -152,16 +177,24 @@ export function createAuthRouter(
     namespace: 'auth.login.ip', store: rateLimits, max: runtimeConfig.authLoginIpPerWindow,
     windowMs: LOGIN_WINDOW_MS, key: ipKey, message: limited,
   })
+  const loginAccountIpLimit = createFixedWindowRateLimit({
+    namespace: 'auth.login.account-ip', store: rateLimits, max: runtimeConfig.authLoginAccountPerWindow,
+    windowMs: LOGIN_WINDOW_MS, key: accountIpKey, message: limited,
+  })
   const loginAccountLimit = createFixedWindowRateLimit({
-    namespace: 'auth.login.account', store: rateLimits, max: runtimeConfig.authLoginAccountPerWindow,
+    namespace: 'auth.login.account', store: rateLimits, max: ACCOUNT_CEILING_PER_WINDOW,
     windowMs: LOGIN_WINDOW_MS, key: accountKey, message: limited,
   })
   const resetIpLimit = createFixedWindowRateLimit({
     namespace: 'auth.reset.ip', store: rateLimits, max: runtimeConfig.passwordResetIpPerWindow,
     windowMs: PASSWORD_RESET_WINDOW_MS, key: ipKey, message: limited,
   })
+  const resetAccountIpLimit = createFixedWindowRateLimit({
+    namespace: 'auth.reset.account-ip', store: rateLimits, max: runtimeConfig.passwordResetAccountPerWindow,
+    windowMs: PASSWORD_RESET_WINDOW_MS, key: accountIpKey, message: limited,
+  })
   const resetAccountLimit = createFixedWindowRateLimit({
-    namespace: 'auth.reset.account', store: rateLimits, max: runtimeConfig.passwordResetAccountPerWindow,
+    namespace: 'auth.reset.account', store: rateLimits, max: ACCOUNT_CEILING_PER_WINDOW,
     windowMs: PASSWORD_RESET_WINDOW_MS, key: accountKey, message: limited,
   })
   const resendConfirmationIpLimit = createFixedWindowRateLimit({
@@ -172,6 +205,41 @@ export function createAuthRouter(
     namespace: 'auth.confirmation.account', store: rateLimits, max: 1,
     windowMs: CONFIRMATION_RESEND_WINDOW_MS, key: accountKey,
     message: 'Bạn vừa yêu cầu gửi email. Vui lòng đợi khoảng một phút rồi thử lại.',
+  })
+
+  const emailCodeIpLimit = createFixedWindowRateLimit({
+    namespace: 'auth.email-code.ip', store: rateLimits, max: 60,
+    windowMs: PASSWORD_RESET_WINDOW_MS, key: ipKey, message: limited,
+  })
+  const emailCodeAccountIpLimit = createFixedWindowRateLimit({
+    namespace: 'auth.email-code.account-ip', store: rateLimits, max: 10,
+    windowMs: PASSWORD_RESET_WINDOW_MS, key: accountIpKey, message: limited,
+  })
+  const emailCodeAccountLimit = createFixedWindowRateLimit({
+    namespace: 'auth.email-code.account', store: rateLimits, max: ACCOUNT_CEILING_PER_WINDOW,
+    windowMs: PASSWORD_RESET_WINDOW_MS, key: accountKey, message: limited,
+  })
+
+  const requireUser = createRequireAuth(auth, secureCookies, sessionDays, decorate)
+
+  /** Trình duyệt đang đăng nhập sẵn đúng tài khoản vừa đổi email: làm mới phiên của nó để thấy ngay email mới. */
+  const refreshOwnSession = async (request: Request, response: Response, userId: string): Promise<PublicUser | null> => {
+    try {
+      const current = await auth.authenticate(readAccessToken(request))
+      if (current?.id !== userId) return null
+      const refreshed = await auth.refresh?.(readCookie(request, REFRESH_COOKIE), rateLimitIdentity.ip(request))
+      if (!refreshed || refreshed.user.id !== userId) return null
+      setSessionCookies(response, refreshed, cookieOptions)
+      return decorate ? await decorate(refreshed.user) : refreshed.user
+    } catch {
+      return null
+    }
+  }
+
+  /** Shared by every route that re-checks the password, so a stolen session cannot be used to guess it. */
+  const passwordCheckLimit = createFixedWindowRateLimit({
+    namespace: 'auth.password-check.user', store: rateLimits, max: 10,
+    windowMs: PASSWORD_CHECK_WINDOW_MS, key: request => request.authUser.id, message: limited,
   })
 
   /**
@@ -227,13 +295,29 @@ export function createAuthRouter(
     response.redirect(302, flow.authorizationUrl(state, codeVerifier))
   }
 
+  /**
+   * The app opens the returned URL and keeps `claimSecret` to itself. Another app that catches the
+   * deep link, or a link carrying someone else's code, cannot produce a session without it.
+   */
+  const beginMobileSignIn = async (flow: OAuthFlow, request: Request, response: Response) => {
+    const redirectTo = allowedMobileRedirect(request.body?.redirect)
+    if (!redirectTo) {
+      response.status(400).json({ message: 'Địa chỉ quay lại không hợp lệ.', code: 'invalid_redirect' })
+      return
+    }
+    const claimSecret = newClaimSecret()
+    const codeVerifier = flow.createVerifier()
+    const state = await oauthStore.start({ codeVerifier, redirectTo, client: 'mobile', claimHash: hashClaimSecret(claimSecret) })
+    response.json({ url: flow.authorizationUrl(state, codeVerifier), claimSecret })
+  }
+
   const completeSignIn = async (flow: OAuthFlow, request: Request, response: Response, next: NextFunction) => {
     let pending: Awaited<ReturnType<OAuthStateStore['finish']>> = null
     const fail = (reason: 'cancelled' | 'expired' | 'failed') => {
       const code = flow.provider + '_' + reason
       response.clearCookie(OAUTH_COOKIE, oauthCookieOptions)
-      if (pending?.client === 'mobile') response.redirect(303, withParam(pending.redirectTo, 'auth_error', code))
-      else response.redirect(303, '/?auth_error=' + encodeURIComponent(code))
+      if (pending?.client === 'mobile') sendMobileReturnPage(response, withParam(pending.redirectTo, 'auth_error', code), false)
+      else response.redirect(303, '/login?auth_error=' + encodeURIComponent(code))
     }
     try {
       pending = await oauthStore.finish(typeof request.query.state === 'string' ? request.query.state : null)
@@ -265,8 +349,11 @@ export function createAuthRouter(
           accessToken: result.token,
           refreshToken: result.refreshToken ?? '',
           expiresAt: result.expiresAt.getTime(),
+          claimHash: pending.claimHash,
         })
-        response.redirect(303, withParam(pending.redirectTo, 'fitsy_code', handoff))
+        // A page, not a 303: Chrome Custom Tabs can drop a redirect to fitsy:// or exp://
+        // that no tap started, leaving the sign-in stuck on the Google screen.
+        sendMobileReturnPage(response, withParam(pending.redirectTo, 'fitsy_code', handoff), true)
         return
       }
       setSessionCookies(response, result, cookieOptions)
@@ -278,6 +365,7 @@ export function createAuthRouter(
 
   for (const flow of flows) {
     router.get('/oauth/' + flow.provider, loginIpLimit, (request, response, next) => { beginSignIn(flow, request, response).catch(next) })
+    router.post('/oauth/' + flow.provider + '/mobile', loginIpLimit, (request, response, next) => { beginMobileSignIn(flow, request, response).catch(next) })
     router.get(flow.callbackPath, (request, response, next) => completeSignIn(flow, request, response, next))
   }
   // A provider that is not configured answers instead of 404ing: the button is hidden,
@@ -285,7 +373,7 @@ export function createAuthRouter(
   for (const provider of OAUTH_PROVIDER_NAMES) {
     if (enabled(provider)) continue
     router.get('/oauth/' + provider, (_request, response) => {
-      response.redirect(303, '/?auth_error=' + provider + '_unavailable')
+      response.redirect(303, '/login?auth_error=' + provider + '_unavailable')
     })
   }
 
@@ -293,11 +381,14 @@ export function createAuthRouter(
   router.post('/oauth/session', async (request, response, next) => {
     try {
       const session = await oauthStore.claimSession(typeof request.body?.code === 'string' ? request.body.code : null)
-      if (!session) {
+      const claimSecret = request.body?.claimSecret
+      // App bản cũ mở thẳng GET /oauth/google nên cả hai phía đều không có mã bí mật.
+      const claimHash = typeof claimSecret === 'string' ? hashClaimSecret(claimSecret) : undefined
+      if (!session || session.claimHash !== claimHash) {
         response.status(400).json({ message: 'Phiên đăng nhập đã hết hạn. Vui lòng thử lại.', code: 'oauth_code_expired' })
         return
       }
-      response.json(session)
+      response.json({ accessToken: session.accessToken, refreshToken: session.refreshToken, expiresAt: session.expiresAt })
     } catch (error) {
       next(error)
     }
@@ -310,6 +401,7 @@ export function createAuthRouter(
         displayName: typeof request.body.displayName === 'string' ? request.body.displayName : '',
         password: typeof request.body.password === 'string' ? request.body.password : '',
         legacyClaimToken: request.get('x-legacy-data-claim-token'),
+        language: mailLanguage(request),
       })
       setSessionCookies(response, result, cookieOptions)
       response.status(201).json({ user: decorate ? await decorate(result.user) : result.user })
@@ -318,15 +410,15 @@ export function createAuthRouter(
     }
   })
 
-  router.post('/login', loginIpLimit, loginAccountLimit, async (request, response, next) => {
+  router.post('/login', loginIpLimit, loginAccountIpLimit, loginAccountLimit, async (request, response, next) => {
     try {
       const email = typeof request.body.email === 'string' ? request.body.email : ''
       const result = await auth.login(
         email,
         typeof request.body.password === 'string' ? request.body.password : '',
       )
-      const account = rateLimitIdentity.account(email)[0]
-      if (account) await rateLimits.reset(buildRateLimitKey('auth.login.account', account))
+      for (const key of accountIpKey(request)) await rateLimits.reset(buildRateLimitKey('auth.login.account-ip', key))
+      for (const key of accountKey(request)) await rateLimits.reset(buildRateLimitKey('auth.login.account', key))
       setSessionCookies(response, result, cookieOptions)
       response.json({ user: decorate ? await decorate(result.user) : result.user })
     } catch (error) {
@@ -349,15 +441,45 @@ export function createAuthRouter(
     }
   })
 
-  router.post('/forgot-password', resetIpLimit, resetAccountLimit, async (request, response, next) => {
+  router.post('/forgot-password', resetIpLimit, resetAccountIpLimit, resetAccountLimit, async (request, response, next) => {
     try {
       if (!auth.requestPasswordReset) throw new AuthError(501, 'Khôi phục mật khẩu chưa được bật ở môi trường này.')
       const email = typeof request.body.email === 'string' ? request.body.email : ''
-      await auth.requestPasswordReset(email)
+      await auth.requestPasswordReset(email, mailLanguage(request))
       // Luôn dùng thông báo chung để không tiết lộ email có tồn tại trong hệ thống hay không.
       response.status(202).json({
         message: 'Nếu email tồn tại, bạn sẽ nhận được liên kết đặt lại mật khẩu trong ít phút.',
       })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  router.post('/verify-email', emailCodeIpLimit, emailCodeAccountIpLimit, emailCodeAccountLimit, async (request, response, next) => {
+    try {
+      if (!auth.verifyEmailCode) throw new AuthError(501, 'Xác minh email chưa được bật ở môi trường này.')
+      const input = readEmailCode(request.body)
+      if (!input) throw new AuthError(400, 'Mã hoặc liên kết không đúng hoặc đã hết hạn. Hãy yêu cầu email mới.', 'email_code_invalid')
+      const outcome = await auth.verifyEmailCode(input)
+      response.setHeader('Cache-Control', 'private, no-store')
+      if (outcome.status === 'pending') {
+        response.json({ status: 'pending' })
+        return
+      }
+      if (outcome.status === 'email-changed') {
+        // Không đăng nhập bằng thư đổi email: tài khoản đó có thể của người khác và họ vẫn giữ mật khẩu.
+        const user = await refreshOwnSession(request, response, outcome.userId)
+        response.json({ status: 'email-changed', ...(user ? { user } : {}) })
+        return
+      }
+      const result = outcome.session
+      if (input.type === 'recovery') {
+        // Chưa đăng nhập ngay: trình duyệt giữ phiên khôi phục này cho tới khi đặt xong mật khẩu mới.
+        response.json({ status: 'recovery', accessToken: result.token, refreshToken: result.refreshToken ?? '' })
+        return
+      }
+      setSessionCookies(response, result, cookieOptions)
+      response.json({ status: 'signed-in', user: decorate ? await decorate(result.user) : result.user })
     } catch (error) {
       next(error)
     }
@@ -410,55 +532,68 @@ export function createAuthRouter(
     }
   })
 
-  router.post('/change-password', async (request, response, next) => {
+  router.put('/mail-language', requireUser, async (request, response, next) => {
     try {
-      const user = await resolveUser(auth, request, response, cookieOptions, decorate)
-      if (!user) {
-        response.status(401).json({ message: 'Vui lòng đăng nhập để tiếp tục.', code: 'authentication_required' })
-        return
-      }
+      const language = mailLanguage(request)
+      if (!language) throw new AuthError(400, 'Ngôn ngữ không hợp lệ.')
+      // Đăng nhập cục bộ không gửi email nên không có gì để lưu.
+      await auth.updateMailLanguage?.(request.authUser.id, language, readAccessToken(request))
+      response.status(204).end()
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  router.post('/change-password', requireUser, passwordCheckLimit, async (request, response, next) => {
+    try {
+      const user = request.authUser
       if (!auth.changePassword) {
         throw new AuthError(501, 'Chức năng đổi mật khẩu chưa được hỗ trợ.')
       }
       const currentPassword = typeof request.body.currentPassword === 'string' ? request.body.currentPassword : ''
       const newPassword = typeof request.body.newPassword === 'string' ? request.body.newPassword : ''
       const token = readAccessToken(request)
-      await auth.changePassword(user.id, { currentPassword, newPassword }, token)
+      await auth.changePassword(user.id, { currentPassword, newPassword, language: mailLanguage(request) }, token)
       response.json({ message: 'Đổi mật khẩu thành công.' })
     } catch (error) {
       next(error)
     }
   })
 
-  router.post('/change-email', async (request, response, next) => {
+  router.post('/change-email', requireUser, passwordCheckLimit, async (request, response, next) => {
     try {
-      const user = await resolveUser(auth, request, response, cookieOptions, decorate)
-      if (!user) {
-        response.status(401).json({ message: 'Vui lòng đăng nhập để tiếp tục.', code: 'authentication_required' })
-        return
-      }
+      const user = request.authUser
       if (!auth.changeEmail) {
         throw new AuthError(501, 'Chức năng đổi email chưa được hỗ trợ.')
       }
       const newEmail = typeof request.body.newEmail === 'string' ? request.body.newEmail : ''
       const password = typeof request.body.password === 'string' ? request.body.password : ''
       const token = readAccessToken(request)
-      const updated = await auth.changeEmail(user.id, { newEmail, password }, token)
-      response.json({ user: decorate ? await decorate(updated) : updated, message: 'Đổi email thành công.' })
+      const updated = await auth.changeEmail(user.id, { newEmail, password, language: mailLanguage(request) }, token)
+      const pending = updated.email.toLowerCase() !== newEmail.trim().toLowerCase()
+      response.json({
+        user: decorate ? await decorate(updated) : updated,
+        pending,
+        message: pending ? 'Hãy bấm liên kết trong email để xác nhận địa chỉ mới.' : 'Đổi email thành công.',
+      })
     } catch (error) {
       next(error)
     }
   })
 
-  router.delete('/account', async (request, response, next) => {
+  router.delete('/account', requireUser, passwordCheckLimit, async (request, response, next) => {
     try {
-      const user = await resolveUser(auth, request, response, cookieOptions, decorate)
-      if (!user) throw new AuthError(401, 'Vui lòng đăng nhập để tiếp tục.')
+      const user = request.authUser
       if (request.body?.confirmation !== 'DELETE') {
         throw new AuthError(400, 'Vui lòng xác nhận xóa tài khoản.')
       }
       if (!auth.deleteAccount) throw new AuthError(501, 'Xóa tài khoản chưa được hỗ trợ.')
       const token = readAccessToken(request)
+      // T4: xác thực lại (mật khẩu, hoặc vừa đăng nhập lại Google) trước khi xoá.
+      if (auth.confirmIdentity) {
+        const password = typeof request.body?.password === 'string' ? request.body.password : ''
+        await auth.confirmIdentity(user.id, { password }, token)
+      }
       if (deleteAccountData) await deleteAccountData(user, token)
       else await auth.deleteAccount(user.id, token)
       response.clearCookie(SESSION_COOKIE, { httpOnly: true, sameSite: 'lax', secure: secureCookies, path: '/' })
@@ -471,7 +606,17 @@ export function createAuthRouter(
 
   router.post('/logout', async (request, response, next) => {
     try {
-      await auth.logout(readAccessToken(request))
+      const everywhere = request.body?.everywhere === true
+      let token = readAccessToken(request)
+      if (everywhere && !await auth.authenticate(token)) {
+        const refreshed = await auth.refresh?.(readCookie(request, REFRESH_COOKIE), rateLimitIdentity.ip(request))
+        if (!refreshed) {
+          throw new AuthError(401, 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại rồi đăng xuất mọi thiết bị.', 'authentication_required')
+        }
+        setSessionCookies(response, refreshed, cookieOptions)
+        token = refreshed.token
+      }
+      await auth.logout(token, { everywhere })
     } catch (error) {
       next(error)
       return

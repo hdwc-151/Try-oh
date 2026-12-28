@@ -110,7 +110,7 @@ export const workerClient = new NormalizerWorkerClient()
  * Top-level normalization function accepting a raw image Blob/File.
  * 1. Loads image with EXIF orientation & downscales if needed.
  * 2. Processes via Web Worker (transferable buffers).
- * 3. Exports standard output assets (item.png, itemFlat.png, mask.png, thumb.webp, meta).
+ * 3. Exports item.png and meta.
  */
 export async function normalizeBlob(
   blob: Blob,
@@ -119,5 +119,5 @@ export async function normalizeBlob(
   const config: Config = { ...DEFAULT_CONFIG, ...options.config }
   const rgbaImage = await loadBlobToRGBAImage(blob, config.maxInputPx)
   const coreResult = await workerClient.run(rgbaImage, options)
-  return exportNormalizedAssets(coreResult.image, coreResult.meta, config)
+  return exportNormalizedAssets(coreResult.image, coreResult.meta)
 }

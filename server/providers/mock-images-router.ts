@@ -26,8 +26,8 @@ const silhouette = (angle: TryOnAngle, color: string) => {
 export function renderMockImage(angle: TryOnAngle, seed: string) {
   if (!/^[a-f0-9]{12}$/.test(seed)) throw new Error('Invalid mock image seed')
   const color = `#${seed.slice(0, 6)}`
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="720" height="900" viewBox="0 0 360 720">
-        <rect width="360" height="720" fill="#e9e8e5"/>
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="720" height="900" viewBox="-108 0 576 720">
+        <rect x="-108" width="576" height="720" fill="#e9e8e5"/>
         <text x="24" y="38" fill="#26302b" font-family="Arial, sans-serif" font-size="14" font-weight="700">MOCK · ${angleLabels[angle]}</text>
         <text x="336" y="38" text-anchor="end" fill="#777f7a" font-family="Arial, sans-serif" font-size="10">NOT AI OUTPUT</text>
         ${silhouette(angle, color)}

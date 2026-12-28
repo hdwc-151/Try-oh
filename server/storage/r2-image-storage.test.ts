@@ -53,3 +53,21 @@ describe('R2ImageStorage signed reads', () => {
     expect(storage.isDirectReadReady()).toBe(true)
   })
 })
+
+describe('R2ImageStorage.delete', () => {
+  it('fails when a thumbnail could not be deleted, so the cleanup queue retries', async () => {
+    const storage = new R2ImageStorage({
+      accountId:'account',accessKeyId:'access',secretAccessKey:'secret',bucket:'bucket',prefix:'production',
+    })
+    const send = vi.fn(async (command:{ input:{ Key:string } }) => {
+      if (command.input.Key.includes('__w320')) throw new Error('slow down')
+      return {}
+    })
+    ;(storage as unknown as { client:{ send:typeof send } }).client.send = send
+
+    await expect(storage.delete('production_image.webp')).rejects.toThrow('slow down')
+    send.mockResolvedValue({})
+    await expect(storage.delete('production_image.webp')).resolves.toBeUndefined()
+    expect(send.mock.calls.at(-1)?.[0].input.Key).toContain('__w')
+  })
+})

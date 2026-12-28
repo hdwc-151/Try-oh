@@ -1,17 +1,20 @@
 import { buildTryOnPrompt } from '../prompts/try-on-prompt.js'
 import type { ImageStorage } from '../storage/image-storage.js'
-import type { GenerateImageInput, GeneratedImage, ImageProvider } from './image-provider.js'
+import { isReusableWebp } from '../storage/optimize-image.js'
+import type { GarmentImageSource, GenerateImageInput, GeneratedImage, ImageProvider } from './image-provider.js'
 import { ImageProviderError } from './image-provider-error.js'
 import { ReferenceImageEncoder } from '../services/reference-image-encoder.js'
-import { AiQueueBusyError, aiImageSemaphore } from './ai-concurrency.js'
+import { AiQueueBusyError, tryOnSemaphore } from './ai-concurrency.js'
+import { outputAspectRatio } from './aspect-ratio.js'
 
 const OPENROUTER_IMAGE_API_URL = 'https://openrouter.ai/api/v1/images'
 const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 const MAX_INPUT_IMAGE_BYTES = 10 * 1024 * 1024
 const MAX_OUTPUT_IMAGE_BYTES = 20 * 1024 * 1024
 const MAX_REFERENCE_IMAGES = 10
+const REUSABLE_REFERENCE = { maxEdge: 1024, maxBytes: 400_000 }
 
-type LoadedImage = {
+export type LoadedImage = {
   data: string
   mimeType: string
 }
@@ -145,12 +148,23 @@ const mapUnknownError = (error: unknown): ImageProviderError => {
   )
 }
 
+/** Ảnh đã tải sẵn trong bộ nhớ (ảnh sản phẩm KOC): vẫn kiểm tra kích thước và chữ ký tệp. */
+const validatedBuffer = (source: { buffer: Buffer; mimeType: string }): Buffer => {
+  if (source.buffer.length === 0 || source.buffer.length > MAX_INPUT_IMAGE_BYTES) {
+    throw new ImageProviderError('invalid_input', 400, 'Ảnh đầu vào vượt quá 10MB hoặc không có dữ liệu.')
+  }
+  if (!ALLOWED_IMAGE_TYPES.has(source.mimeType) || detectMimeType(source.buffer) !== source.mimeType) {
+    throw new ImageProviderError('invalid_input', 400, 'Ảnh đầu vào có định dạng không hợp lệ.')
+  }
+  return source.buffer
+}
+
 export class OpenRouterImageProvider implements ImageProvider {
   private readonly referenceEncoder = new ReferenceImageEncoder()
-  private readonly fetchImpl: typeof fetch
-  private readonly timeoutMs: number
+  protected readonly fetchImpl: typeof fetch
+  protected readonly timeoutMs: number
 
-  constructor(private readonly options: OpenRouterImageProviderOptions) {
+  constructor(protected readonly options: OpenRouterImageProviderOptions) {
     this.fetchImpl = options.fetchImpl ?? fetch
     this.timeoutMs = options.timeoutMs ?? 120_000
   }
@@ -184,37 +198,20 @@ export class OpenRouterImageProvider implements ImageProvider {
     }
 
     try {
-      return await aiImageSemaphore.run(async () => {
+      return await tryOnSemaphore.run(async () => {
         // Read and re-encode the reference images together; the order is preserved.
         const images: LoadedImage[] = await Promise.all(referenceUrls.map((url) => this.loadImage(url)))
-        const response = await this.fetchImpl(OPENROUTER_IMAGE_API_URL, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${this.options.apiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          model: this.options.model,
-          prompt: buildTryOnPrompt({
-            angle: input.angle,
-            garmentCount: input.garmentImageUrls.length,
-            hasReferenceImage: Boolean(input.referenceImageUrl),
-            garments: input.garments,
-            preservePose: input.preservePose,
-            keepBackground: input.keepBackground,
-          }),
-          input_references: images.map((image) => ({
-            type: 'image_url',
-            image_url: {
-              url: `data:${image.mimeType};base64,${image.data}`,
-            },
-          })),
-          resolution: this.options.resolution,
-          aspect_ratio: this.options.aspectRatio,
-          n: 1,
-        }),
-          signal: AbortSignal.timeout(this.timeoutMs),
+        // Ảnh 1 là ảnh người (góc trước) hoặc ảnh góc trước đã tạo (góc sau): theo khung của nó.
+        const aspectRatio = await outputAspectRatio(this.options.aspectRatio, images[0]?.data)
+        const prompt = buildTryOnPrompt({
+          angle: input.angle,
+          garmentCount: input.garmentImageUrls.length,
+          hasReferenceImage: Boolean(input.referenceImageUrl),
+          garments: input.garments,
+          preservePose: input.preservePose,
+          hasOriginalPersonImage: Boolean(input.referenceImageUrl) && input.referenceImageUrl !== input.personImageUrl,
         })
+        const response = await this.requestImage(images, prompt, aspectRatio)
 
       if (!response.ok) {
         throw mapHttpError(response.status, await responseMessage(response))
@@ -266,7 +263,32 @@ export class OpenRouterImageProvider implements ImageProvider {
     }
   }
 
-  private async loadImage(source: string): Promise<LoadedImage> {
+  protected requestImage(images: LoadedImage[], prompt: string, aspectRatio: string): Promise<Response> {
+    return this.fetchImpl(OPENROUTER_IMAGE_API_URL, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.options.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: this.options.model,
+        prompt,
+        input_references: images.map((image) => ({
+          type: 'image_url',
+          image_url: {
+            url: `data:${image.mimeType};base64,${image.data}`,
+          },
+        })),
+        resolution: this.options.resolution,
+        aspect_ratio: aspectRatio,
+        n: 1,
+      }),
+      signal: AbortSignal.timeout(this.timeoutMs),
+    })
+  }
+
+  private async loadImage(source: GarmentImageSource): Promise<LoadedImage> {
+    if (typeof source !== 'string') return this.prepareReference(validatedBuffer(source))
     let url: URL
     try {
       url = new URL(source, this.options.baseUrl)
@@ -329,6 +351,7 @@ export class OpenRouterImageProvider implements ImageProvider {
   clearCache() { this.referenceEncoder.clear() }
 
   private async prepareReference(buffer: Buffer): Promise<LoadedImage> {
+    if (await isReusableWebp(buffer, REUSABLE_REFERENCE)) return { data: buffer.toString('base64'), mimeType: 'image/webp' }
     const prepared = await this.referenceEncoder.encode(buffer)
     if (prepared.data.length > Math.ceil(MAX_INPUT_IMAGE_BYTES * 4 / 3)) {
       throw new ImageProviderError('invalid_input', 400, 'Ảnh đầu vào vượt quá giới hạn sau khi tối ưu.')
